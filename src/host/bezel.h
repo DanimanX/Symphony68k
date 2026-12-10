@@ -45,15 +45,20 @@ private:
     static constexpr int kPanelW = 189;   /* 16:9 chassis side panel (compute_game_rect at 1280x720) */
     static constexpr int kPanelH = 720;
 
-    SDL_Texture* left_art_ = nullptr;    // cabinet art, already cropped/scaled to the panel size
+    SDL_Texture* left_art_ = nullptr;    // cabinet art + chassis + CRT bevel, baked to panel size
     SDL_Texture* right_art_ = nullptr;
     std::vector<uint32_t> left_src_, right_src_;   // the source bitmaps, kept for a resize
     int src_w_ = 0, src_h_ = 0;
     int fit_w_ = 0, fit_h_ = 0;          // panel size the fitted textures were built for
+    bool fit_left_hud_ = false;
+    bool fit_right_hud_ = false;
     bool art_tried_ = false;
 
-    void ensure_textures(SDL_Renderer* ren, int panel_w, int panel_h);
+    static float hud_plate_height(float panel_w, float panel_h);
+    void ensure_textures(SDL_Renderer* ren, int panel_w, int panel_h,
+                         bool left_hud, bool right_hud);
     void bake_side_art(std::vector<uint32_t>& px, int w, int h, bool left) const;
+    void draw_crt_frame(SDL_Renderer* ren, const SDL_FRect& game) const;
     void draw_controls(SDL_Renderer* ren, const SDL_FRect& panel,
                        const GameTelemetry& tel, float time_s) const;
     // Score / high score / lives / round and the host status, on the right panel.

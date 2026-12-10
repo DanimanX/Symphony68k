@@ -175,8 +175,9 @@ int main(int argc, char** argv) {
         BezelConfig bcfg; bcfg.enabled = true; bcfg.anim_controls = true; bcfg.status_strip = true; bcfg.scanlines = 1;
         GameTelemetry tel;
         tel.right = true; tel.up = true; tel.btn1 = true; tel.coin = true;
-        tel.fps = 58.9f; tel.render_scale = 2; tel.native_active = true; tel.native_calls = 184233;
+        tel.fps = 58.9f; tel.render_scale = 2; tel.hd_textures = true; tel.native_active = true; tel.native_calls = 184233;
         tel.frame = 3600;
+        tel.score = 24850; tel.hiscore = 30000; tel.lives = 3; tel.playing = true; tel.world = 0; tel.round_in_world = 3;
         SDL_SetRenderDrawColor(pr, 4, 8, 18, 255); SDL_RenderClear(pr);
         SDL_FRect gr = bz.compute_game_rect(1280, 720, bcfg);
         SDL_SetRenderDrawColor(pr, 8, 16, 36, 255); SDL_RenderFillRect(pr, &gr);

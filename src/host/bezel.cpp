@@ -6,17 +6,17 @@
 #include <string>
 
 static constexpr float kPi = 3.14159265358979323846f;
-static constexpr int kArtW = 232, kArtH = 720;   // bezel-left/right.bmp
 
-// The cabinet art (232x720 per side) is fitted to the panel size once (and again on resize), so the
-// panels always line up with the aperture and the cover crop is not recomputed per frame.
+// The cabinet side panels (artwork + carbon-fiber chassis + 3D CRT bevel molding) are baked once per
+// window size and HUD visibility state, so rendering stays fast even on software/handheld renderers.
 BezelRenderer::~BezelRenderer() {
     release();
 }
 
 void BezelRenderer::release() {
-    if (left_art_)    { SDL_DestroyTexture(left_art_);    left_art_ = nullptr; }
-    if (right_art_)   { SDL_DestroyTexture(right_art_);   right_art_ = nullptr; }
+    if (left_art_)  { SDL_DestroyTexture(left_art_);  left_art_  = nullptr; }
+    if (right_art_) { SDL_DestroyTexture(right_art_); right_art_ = nullptr; }
+    fit_w_ = fit_h_ = 0;
     art_tried_ = false;
 }
 
@@ -43,59 +43,190 @@ SDL_FRect BezelRenderer::compute_game_rect(int out_w, int out_h, const BezelConf
     return SDL_FRect{ ((float)out_w - gw) * 0.5f, ((float)out_h - gh) * 0.5f, gw, gh };
 }
 
-static inline uint32_t pack_rgba(int r, int g, int b, int a) {
-    return ((uint32_t)std::clamp(r, 0, 255) << 24)
-         | ((uint32_t)std::clamp(g, 0, 255) << 16)
-         | ((uint32_t)std::clamp(b, 0, 255) << 8)
-         | (uint32_t)std::clamp(a, 0, 255);
+float BezelRenderer::hud_plate_height(float panel_w, float panel_h) {
+    // Shared plate height for both left (controls) and right (arcade HUD) modules so the two side
+    // panels stay visually balanced and the artwork below never collides with the HUD plates.
+    return std::clamp(std::min(panel_h * 0.305f, panel_w * 1.45f), 110.0f, panel_h * 0.34f);
 }
 
-// Fallback panel art (only used when assets/bezel-*.bmp are missing): bubbles rising
-// in the dragon's colour on the panel plate.
-void BezelRenderer::bake_side_art(std::vector<uint32_t>& px, int w, int h, bool left) const {
-    px.assign((size_t)w * h, 0);
-    const int br = left ? 46 : 60, bg = left ? 200 : 150, bb = left ? 150 : 235;
+static inline int bezel_rim_width(int panel_w) {
+    return std::clamp((int)std::lround((double)panel_w * 0.055), 6, 12);
+}
+
+static inline uint32_t pack_argb(int a, int r, int g, int b) {
+    return ((uint32_t)std::clamp(a, 0, 255) << 24)
+         | ((uint32_t)std::clamp(r, 0, 255) << 16)
+         | ((uint32_t)std::clamp(g, 0, 255) << 8)
+         |  (uint32_t)std::clamp(b, 0, 255);
+}
+
+static inline uint32_t blend_argb(uint32_t dst, int r, int g, int b, float a) {
+    a = std::clamp(a, 0.0f, 1.0f);
+    const int dr = (int)((dst >> 16) & 255);
+    const int dg = (int)((dst >> 8) & 255);
+    const int db = (int)(dst & 255);
+    return pack_argb(255,
+                     (int)(dr * (1.0f - a) + r * a + 0.5f),
+                     (int)(dg * (1.0f - a) + g * a + 0.5f),
+                     (int)(db * (1.0f - a) + b * a + 0.5f));
+}
+
+// Industrial dark carbon-fiber / brushed gunmetal cabinet chassis background.
+static void fill_cabinet_chassis(std::vector<uint32_t>& px, int w, int h, bool left) {
+    px.assign((size_t)w * (size_t)h, 0xFF0B0E14u);
+    const int acc_r = left ? 38 : 42;
+    const int acc_g = left ? 165 : 130;
+    const int acc_b = left ? 105 : 205;
+
     for (int y = 0; y < h; ++y) {
+        const float yn = (float)y / (float)std::max(1, h - 1);
+        const float v_sheen = 1.0f - std::fabs(yn - 0.45f) * 0.45f;
         for (int x = 0; x < w; ++x) {
-            const float xn = (float)x / (float)w, yn = (float)y / (float)h;
-            int r = 10 + (int)(10.0f * xn);
-            int g = 20 + (int)(14.0f * (1.0f - xn));
-            int b = 28 + (int)(18.0f * (1.0f - xn));
-            const float glow = std::max(0.0f, 1.0f - std::fabs(yn - 0.35f) * 2.2f);
-            g += (int)(18.0f * glow); b += (int)(22.0f * glow);
-            px[(size_t)y * w + x] = pack_rgba(r, g, b, 255);
+            // Distance from inner CRT edge (0 at CRT side, 1 at outer cabinet edge).
+            const float from_crt = left ? (float)(w - 1 - x) / (float)std::max(1, w - 1)
+                                        : (float)x / (float)std::max(1, w - 1);
+            // Subtle diagonal 4x4 carbon-fiber weave pattern.
+            const int pat = ((x + y) & 3);
+            const int weave = (pat == 0) ? 5 : (pat == 2 ? -3 : 0);
+            const int brushed = ((y & 1) == 0) ? 1 : -1;
+
+            int r = (int)(13.0f + 7.0f * (1.0f - from_crt) * v_sheen) + weave + brushed;
+            int g = (int)(17.0f + 9.0f * (1.0f - from_crt) * v_sheen) + weave + brushed;
+            int b = (int)(23.0f + 12.0f * (1.0f - from_crt) * v_sheen) + weave + brushed;
+
+            // Very faint dragon-colored ambient sheen near the inner CRT bezel edge.
+            const float glow = std::max(0.0f, 1.0f - from_crt * 3.0f) * 0.09f;
+            r += (int)(acc_r * glow);
+            g += (int)(acc_g * glow);
+            b += (int)(acc_b * glow);
+
+            px[(size_t)y * (size_t)w + (size_t)x] = pack_argb(255, r, g, b);
         }
     }
-    for (int i = 0; i < 14; ++i) {
-        const float fy = 0.08f + 0.064f * i + 0.02f * std::sin((float)i * 1.7f);
-        const float fx = 0.5f + 0.22f * std::sin((float)i * 2.3f + (left ? 0.0f : 1.0f));
-        const float rad = (float)w * (0.06f + 0.014f * (i % 5));
-        const int cx = (int)(fx * w), cy = (int)(fy * h), ir = (int)rad;
+}
+
+// Bakes the 3D metallic CRT bezel molding and outer cabinet edge trim into the side panel texture.
+static void bake_cabinet_bevels(std::vector<uint32_t>& px, int w, int h, bool left) {
+    const int rim = bezel_rim_width(w);
+    const int ar = left ? 68 : 72;
+    const int ag = left ? 232 : 188;
+    const int ab = left ? 140 : 255;
+
+    for (int y = 0; y < h; ++y) {
+        const float yn = (float)y / (float)std::max(1, h - 1);
+        // Subtle vertical specular highlight along the metallic CRT molding.
+        const float spec = 0.72f + 0.28f * std::sin(yn * kPi);
+
+        // Outer screen-edge dark metallic cabinet bevel (2 px).
+        for (int ox = 0; ox < std::min(3, w); ++ox) {
+            const int x = left ? ox : (w - 1 - ox);
+            const float dark = (ox == 0) ? 0.55f : (ox == 1 ? 0.28f : 0.12f);
+            px[(size_t)y * (size_t)w + (size_t)x] = blend_argb(px[(size_t)y * (size_t)w + (size_t)x], 4, 6, 9, dark);
+        }
+
+        // Soft neon ambient bleed onto the art edge adjacent to the CRT rim.
+        const int bleed = std::min(10, w - rim);
+        for (int b = 0; b < bleed; ++b) {
+            const int x = left ? (w - 1 - rim - b) : (rim + b);
+            if (x < 0 || x >= w) continue;
+            const float t = 1.0f - (float)b / (float)bleed;
+            const float a = t * t * 0.22f * spec;
+            px[(size_t)y * (size_t)w + (size_t)x] = blend_argb(px[(size_t)y * (size_t)w + (size_t)x], ar, ag, ab, a);
+        }
+
+        // Inner CRT bezel molding (rim pixels closest to the 4:3 game aperture).
+        for (int i = 0; i < rim; ++i) {
+            // d = 0 is right against the 4:3 game screen; d = rim-1 touches the artwork.
+            const int x = left ? (w - 1 - i) : i;
+            if (x < 0 || x >= w) continue;
+
+            uint32_t c;
+            if (i <= 1) {
+                // Deep recessed CRT housing wall right beside the glass.
+                c = pack_argb(255, 5, 7, 11);
+            } else if (i == 2) {
+                // Crisp inner dark metallic lip.
+                c = pack_argb(255, 16, 22, 30);
+            } else if (i == 3 || i == 4) {
+                // Glowing neon dragon pinstripe (emerald left, sky-blue right).
+                const float lum = (i == 3 ? 1.0f : 0.72f) * (0.85f + 0.15f * spec);
+                c = pack_argb(255, (int)(ar * lum), (int)(ag * lum), (int)(ab * lum));
+            } else if (i == rim - 1) {
+                // Outer recessed seam groove separating molding from artwork.
+                c = pack_argb(255, 8, 11, 16);
+            } else {
+                // Brushed gunmetal angled bevel.
+                const float bt = (float)(i - 4) / (float)std::max(1, rim - 5);
+                const float shade = (38.0f - 14.0f * bt) * spec;
+                c = pack_argb(255, (int)(shade * 0.85f), (int)(shade * 0.96f), (int)(shade * 1.15f));
+            }
+            px[(size_t)y * (size_t)w + (size_t)x] = c;
+        }
+    }
+}
+
+// Fallback panel art (used when assets/bezel-*.bmp are missing): carbon chassis + rising iridescent bubbles.
+void BezelRenderer::bake_side_art(std::vector<uint32_t>& px, int w, int h, bool left) const {
+    fill_cabinet_chassis(px, w, h, left);
+    const int br = left ? 56 : 64, bg = left ? 225 : 170, bb = left ? 155 : 250;
+
+    // Soft ambient glow in the middle of the panel.
+    for (int y = 0; y < h; ++y) {
+        const float yn = (float)y / (float)std::max(1, h - 1);
+        const float vglow = std::max(0.0f, 1.0f - std::fabs(yn - 0.58f) * 1.8f);
+        for (int x = 0; x < w; ++x) {
+            const float xn = (float)x / (float)std::max(1, w - 1);
+            const float hglow = std::max(0.0f, 1.0f - std::fabs(xn - 0.5f) * 1.9f);
+            const float a = vglow * hglow * 0.16f;
+            if (a > 0.005f) {
+                px[(size_t)y * (size_t)w + (size_t)x] = blend_argb(px[(size_t)y * (size_t)w + (size_t)x], br, bg, bb, a);
+            }
+        }
+    }
+
+    // Rising translucent iridescent bubbles with rim light and specular dot.
+    for (int i = 0; i < 16; ++i) {
+        const float fy = 0.34f + 0.041f * (float)i + 0.018f * std::sin((float)i * 1.9f);
+        const float fx = 0.48f + 0.25f * std::sin((float)i * 2.4f + (left ? 0.3f : 1.7f));
+        const float rad = (float)w * (0.065f + 0.018f * (float)(i % 5));
+        const int cx = (int)(fx * (float)w), cy = (int)(fy * (float)h), ir = (int)std::ceil(rad);
         for (int dy = -ir; dy <= ir; ++dy) {
             for (int dx = -ir; dx <= ir; ++dx) {
                 const float d2 = (float)(dx * dx + dy * dy) / (rad * rad);
                 if (d2 > 1.0f) continue;
                 const int xx = cx + dx, yy = cy + dy;
                 if (xx < 0 || xx >= w || yy < 0 || yy >= h) continue;
-                const float edge = 1.0f - d2;
-                const float a = 0.10f + 0.55f * edge * edge;
-                const uint32_t base = px[(size_t)yy * w + xx];
-                const int r0 = (int)((base >> 24) & 255), g0 = (int)((base >> 16) & 255), b0 = (int)((base >> 8) & 255);
-                px[(size_t)yy * w + xx] = pack_rgba((int)(r0 * (1 - a) + br * a),
-                                                    (int)(g0 * (1 - a) + bg * a),
-                                                    (int)(b0 * (1 - a) + bb * a), 255);
+                const float d = std::sqrt(d2);
+                // Hollow translucent interior + bright iridescent rim.
+                const float rim_a = std::pow(d, 2.8f) * 0.62f + 0.08f;
+                const float sdx = ((float)dx / rad) + 0.36f;
+                const float sdy = ((float)dy / rad) + 0.36f;
+                const float spec = std::max(0.0f, 1.0f - std::sqrt(sdx * sdx + sdy * sdy) * 3.4f);
+                uint32_t& dst = px[(size_t)yy * (size_t)w + (size_t)xx];
+                dst = blend_argb(dst, br, bg, bb, rim_a * 0.65f);
+                if (spec > 0.0f) dst = blend_argb(dst, 245, 255, 255, spec * spec * 0.85f);
             }
         }
     }
+    bake_cabinet_bevels(px, w, h, left);
 }
 
 namespace {
 
 static void fill_rect(SDL_Renderer* ren, float x, float y, float w, float h,
                       uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255) {
+    if (w <= 0.0f || h <= 0.0f) return;
     SDL_SetRenderDrawColor(ren, r, g, b, a);
     SDL_FRect rc{ x, y, w, h };
     SDL_RenderFillRect(ren, &rc);
+}
+
+static void draw_rect_outline(SDL_Renderer* ren, float x, float y, float w, float h,
+                              uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255) {
+    fill_rect(ren, x, y, w, 1.0f, r, g, b, a);
+    fill_rect(ren, x, y + h - 1.0f, w, 1.0f, r, g, b, a);
+    fill_rect(ren, x, y + 1.0f, 1.0f, h - 2.0f, r, g, b, a);
+    fill_rect(ren, x + w - 1.0f, y + 1.0f, 1.0f, h - 2.0f, r, g, b, a);
 }
 
 static void draw_circle_outline(SDL_Renderer* ren, float cx, float cy, float r, int segs,
@@ -112,22 +243,86 @@ static void draw_circle_outline(SDL_Renderer* ren, float cx, float cy, float r, 
 
 static void fill_disc(SDL_Renderer* ren, float cx, float cy, float r,
                       uint8_t cr, uint8_t cg, uint8_t cb, uint8_t ca = 255) {
+    if (r <= 0.25f) return;
     SDL_SetRenderDrawColor(ren, cr, cg, cb, ca);
     const int ir = (int)std::ceil(r);
     for (int dy = -ir; dy <= ir; ++dy) {
         const float dx = std::sqrt(std::max(0.0f, r * r - (float)(dy * dy)));
+        if (dx <= 0.1f) continue;
         SDL_FRect row{ cx - dx, cy + (float)dy, dx * 2.0f, 1.0f };
         SDL_RenderFillRect(ren, &row);
     }
 }
 
+// Draws a crisp small directional triangle (dir: 0=up, 1=down, 2=left, 3=right).
+static void fill_arrow(SDL_Renderer* ren, float cx, float cy, float sz, int dir,
+                       uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255) {
+    const int n = std::max(2, (int)std::lround(sz));
+    SDL_SetRenderDrawColor(ren, r, g, b, a);
+    for (int i = 0; i <= n; ++i) {
+        const float half = (float)i * 0.85f;
+        SDL_FRect rc{};
+        if (dir == 0)      rc = { cx - half, cy - (float)n * 0.5f + (float)i, half * 2.0f + 1.0f, 1.0f };
+        else if (dir == 1) rc = { cx - half, cy + (float)n * 0.5f - (float)i, half * 2.0f + 1.0f, 1.0f };
+        else if (dir == 2) rc = { cx - (float)n * 0.5f + (float)i, cy - half, 1.0f, half * 2.0f + 1.0f };
+        else               rc = { cx + (float)n * 0.5f - (float)i, cy - half, 1.0f, half * 2.0f + 1.0f };
+        SDL_RenderFillRect(ren, &rc);
+    }
+}
+
 static void draw_text_scaled(SDL_Renderer* ren, float x, float y, float scale,
-                             uint8_t r, uint8_t g, uint8_t b, const char* txt) {
+                             uint8_t r, uint8_t g, uint8_t b, const char* txt, uint8_t a = 255) {
     if (!txt || !*txt || scale <= 0.01f) return;
     SDL_SetRenderScale(ren, scale, scale);
-    SDL_SetRenderDrawColor(ren, r, g, b, 255);
+    SDL_SetRenderDrawColor(ren, r, g, b, a);
     SDL_RenderDebugText(ren, x / scale, y / scale, txt);
     SDL_SetRenderScale(ren, 1.0f, 1.0f);
+}
+
+static void draw_text_shadow(SDL_Renderer* ren, float x, float y, float scale,
+                             uint8_t r, uint8_t g, uint8_t b, const char* txt) {
+    if (!txt || !*txt || scale <= 0.01f) return;
+    const float off = std::max(1.0f, scale * 0.65f);
+    draw_text_scaled(ren, x + off, y + off, scale, 2, 5, 9, txt, 210);
+    draw_text_scaled(ren, x, y, scale, r, g, b, txt, 255);
+}
+
+// Draws a styled arcade HUD module container with soft shadow, subtle vertical gradient, metallic
+// frame, corner rivets, and top dragon-colored accent bar.
+static void draw_hud_plate(SDL_Renderer* ren, float x, float y, float w, float h,
+                           uint8_t ar, uint8_t ag, uint8_t ab) {
+    // Outer drop shadow
+    fill_rect(ren, x - 1.0f, y + 2.0f, w + 2.0f, h + 2.0f, 0, 0, 0, 115);
+
+    // Subtle vertical dark glass gradient (8 bands for smoothness with minimal draw calls)
+    constexpr int kBands = 8;
+    const float bh = h / (float)kBands;
+    for (int i = 0; i < kBands; ++i) {
+        const float t = (float)i / (float)(kBands - 1);
+        const uint8_t cr = (uint8_t)(13 - 6 * t);
+        const uint8_t cg = (uint8_t)(20 - 9 * t);
+        const uint8_t cb = (uint8_t)(29 - 12 * t);
+        fill_rect(ren, x, y + (float)i * bh, w, std::ceil(bh), cr, cg, cb, 234);
+    }
+
+    // Header band tint
+    const float hdr_h = std::max(14.0f, std::min(22.0f, h * 0.115f));
+    fill_rect(ren, x + 1.0f, y + 2.0f, w - 2.0f, hdr_h, ar, ag, ab, 24);
+    fill_rect(ren, x + 1.0f, y + 2.0f + hdr_h, w - 2.0f, 1.0f, ar, ag, ab, 75);
+
+    // Metallic border + top neon accent bar + soft bottom trim
+    draw_rect_outline(ren, x, y, w, h, 80, 105, 125, 115);
+    fill_rect(ren, x, y, w, 2.0f, ar, ag, ab, 235);
+    fill_rect(ren, x, y + 2.0f, w, 2.0f, ar, ag, ab, 55);
+    fill_rect(ren, x + 1.0f, y + h - 2.0f, w - 2.0f, 2.0f, ar, ag, ab, 95);
+
+    // Four tiny metallic corner rivets
+    const float r_off = 4.0f;
+    const float rx[2] = { x + r_off, x + w - r_off - 2.0f };
+    const float ry[2] = { y + h - r_off - 2.0f, y + h - r_off - 2.0f };
+    for (int i = 0; i < 2; ++i) {
+        fill_rect(ren, rx[i], ry[i], 2.0f, 2.0f, 130, 155, 175, 130);
+    }
 }
 
 } // namespace
@@ -169,7 +364,8 @@ static bool load_panel_pixels(const char* file, std::vector<uint32_t>& out, int*
         if (!src) continue;
         out.assign((size_t)src->w * (size_t)src->h, 0);
         for (int y = 0; y < src->h; ++y)
-            std::memcpy(out.data() + (size_t)y * src->w, (const uint8_t*)src->pixels + (size_t)y * src->pitch,
+            std::memcpy(out.data() + (size_t)y * (size_t)src->w,
+                        (const uint8_t*)src->pixels + (size_t)y * (size_t)src->pitch,
                         (size_t)src->w * 4);
         *w = src->w;
         *h = src->h;
@@ -180,48 +376,112 @@ static bool load_panel_pixels(const char* file, std::vector<uint32_t>& out, int*
     return false;
 }
 
-// Fits the source into a `dw` x `dh` panel. The art is scaled by width, so the dragons and the Bubble
-// Bobble II logo stay whole; when the panel is taller than the scaled art, the short top and bottom
-// remainder is filled by extending the art's edge rows (slightly darkened). A panel wider than the art's
-// aspect (ultra-wide windows) crops vertically instead, centred.
-static void build_cover(const std::vector<uint32_t>& src, int sw, int sh,
-                        int dw, int dh, bool anchor_left, std::vector<uint32_t>& out) {
-    out.assign((size_t)dw * (size_t)dh, 0);
-    const double s = (double)dw / (double)sw;               // fit by width
+// Composes a full side panel (dw x dh): dark carbon-fiber cabinet chassis, width-fitted cabinet art
+// cleanly positioned below the HUD module (or centered when HUD is off) with feathered edges and zero
+// vertical pixel smearing, plus the 3D CRT bezel molding on the inner edge.
+static void build_panel_texture(const std::vector<uint32_t>& src, int sw, int sh,
+                                int dw, int dh, bool left, bool has_hud,
+                                float hud_h, std::vector<uint32_t>& out) {
+    fill_cabinet_chassis(out, dw, dh, left);
+
+    const int rim = bezel_rim_width(dw);
+    const int art_x0 = left ? 0 : rim;
+    const int art_w = std::max(1, dw - rim);
+
+    // Available vertical slot for the artwork.
+    const int margin_top = has_hud ? (int)std::ceil((float)dh * 0.012f + hud_h + 6.0f) : 8;
+    const int margin_bot = 6;
+    const int avail_y0 = std::clamp(margin_top, 0, dh - 1);
+    const int avail_y1 = std::clamp(dh - margin_bot, avail_y0 + 1, dh);
+    const int avail_h = avail_y1 - avail_y0;
+
+    // Fit artwork by width so the dragons and Bubble Bobble II logo remain completely intact.
+    const double s = (double)art_w / (double)sw;
     const double fit_h = (double)sh * s;
-    const bool crop_v = fit_h > (double)dh;
-    const double crop_h = crop_v ? (double)dh / s : (double)sh;
-    const double sy0 = crop_v ? ((double)sh - crop_h) * 0.5 : 0.0;
-    const int y_off = crop_v ? 0 : (int)std::lround(((double)dh - fit_h) * 0.5);
-    (void)anchor_left;   // by width the art always fits horizontally, nothing to anchor
-    for (int y = 0; y < dh; ++y) {
-        double fy = sy0 + (double)(y - y_off) / s;
-        double dim = 1.0;
-        if (!crop_v && fy < 0.0) { fy = 0.0; dim = 0.82; }
-        else if (!crop_v && fy > (double)(sh - 1)) { fy = (double)(sh - 1); dim = 0.82; }
+    const bool crop_v = fit_h > (double)avail_h;
+
+    int dst_y0 = avail_y0;
+    int dst_y1 = avail_y1;
+    double sy0 = 0.0;
+    if (crop_v) {
+        const double crop_h = (double)avail_h / s;
+        sy0 = ((double)sh - crop_h) * 0.5;
+    } else {
+        const int draw_h = std::max(1, (int)std::lround(fit_h));
+        dst_y0 = avail_y0 + (avail_h - draw_h) / 2;
+        dst_y1 = std::min(avail_y1, dst_y0 + draw_h);
+    }
+
+    const int draw_h = std::max(1, dst_y1 - dst_y0);
+    const int feather = std::min(12, draw_h / 8);
+
+    for (int y = dst_y0; y < dst_y1; ++y) {
+        const double fy = std::clamp(sy0 + (double)(y - dst_y0) / s, 0.0, (double)(sh - 1));
         const int ya = std::clamp((int)fy, 0, sh - 1);
         const int yb = std::min(sh - 1, ya + 1);
         const double ty = fy - ya;
-        for (int x = 0; x < dw; ++x) {
-            const double fx = (double)x / s;
+
+        // Smooth edge feathering into the carbon chassis at top and bottom of the art window.
+        float alpha = 1.0f;
+        if (feather > 0) {
+            const int d_top = y - dst_y0;
+            const int d_bot = (dst_y1 - 1) - y;
+            const int d_edge = std::min(d_top, d_bot);
+            if (d_edge < feather) {
+                const float t = (float)(d_edge + 1) / (float)(feather + 1);
+                alpha = t * t * (3.0f - 2.0f * t); // smoothstep
+            }
+        }
+
+        for (int lx = 0; lx < art_w; ++lx) {
+            const double fx = std::clamp((double)lx / s, 0.0, (double)(sw - 1));
             const int xa = std::clamp((int)fx, 0, sw - 1);
             const int xb = std::min(sw - 1, xa + 1);
             const double tx = fx - xa;
-            const uint32_t p00 = src[(size_t)ya * sw + xa], p01 = src[(size_t)ya * sw + xb];
-            const uint32_t p10 = src[(size_t)yb * sw + xa], p11 = src[(size_t)yb * sw + xb];
-            uint32_t px = 0xFF000000u;
-            for (int shift = 0; shift <= 24; shift += 8) {
-                const double top = (double)((p00 >> shift) & 255) * (1 - tx) + (double)((p01 >> shift) & 255) * tx;
-                const double bot = (double)((p10 >> shift) & 255) * (1 - tx) + (double)((p11 >> shift) & 255) * tx;
-                const unsigned v = (unsigned)((top * (1 - ty) + bot * ty) * dim + 0.5) & 255u;
-                px |= v << shift;
+
+            const uint32_t p00 = src[(size_t)ya * (size_t)sw + (size_t)xa];
+            const uint32_t p01 = src[(size_t)ya * (size_t)sw + (size_t)xb];
+            const uint32_t p10 = src[(size_t)yb * (size_t)sw + (size_t)xa];
+            const uint32_t p11 = src[(size_t)yb * (size_t)sw + (size_t)xb];
+
+            int ch[3];
+            for (int c = 0; c < 3; ++c) {
+                const int shift = (2 - c) * 8; // R=16, G=8, B=0
+                const double top = (double)((p00 >> shift) & 255) * (1.0 - tx)
+                                 + (double)((p01 >> shift) & 255) * tx;
+                const double bot = (double)((p10 >> shift) & 255) * (1.0 - tx)
+                                 + (double)((p11 >> shift) & 255) * tx;
+                ch[c] = (int)(top * (1.0 - ty) + bot * ty + 0.5);
             }
-            out[(size_t)y * dw + x] = px;
+
+            const int dx = art_x0 + lx;
+            uint32_t& dst = out[(size_t)y * (size_t)dw + (size_t)dx];
+            dst = (alpha >= 0.999f) ? pack_argb(255, ch[0], ch[1], ch[2])
+                                    : blend_argb(dst, ch[0], ch[1], ch[2], alpha);
         }
     }
+
+    // Subtle metallic trim lines framing the top and bottom of the art window when margins exist.
+    const int ar = left ? 68 : 72;
+    const int ag = left ? 232 : 188;
+    const int ab = left ? 140 : 255;
+    auto draw_trim = [&](int y) {
+        if (y < 2 || y >= dh - 2) return;
+        for (int lx = 4; lx < art_w - 4; ++lx) {
+            const float mid = 1.0f - std::fabs(((float)lx / (float)art_w) - 0.5f) * 2.0f;
+            const float a = 0.25f * (0.35f + 0.65f * mid);
+            uint32_t& p = out[(size_t)y * (size_t)dw + (size_t)(art_x0 + lx)];
+            p = blend_argb(p, ar, ag, ab, a);
+        }
+    };
+    if (dst_y0 > 6) draw_trim(dst_y0 - 2);
+    if (dst_y1 < dh - 6) draw_trim(dst_y1 + 1);
+
+    bake_cabinet_bevels(out, dw, dh, left);
 }
 
-void BezelRenderer::ensure_textures(SDL_Renderer* ren, int panel_w, int panel_h) {
+void BezelRenderer::ensure_textures(SDL_Renderer* ren, int panel_w, int panel_h,
+                                    bool left_hud, bool right_hud) {
     if (!art_tried_) {
         art_tried_ = true;
         if (!load_panel_pixels("bezel-left.bmp", left_src_, &src_w_, &src_h_)) src_w_ = src_h_ = 0;
@@ -230,14 +490,26 @@ void BezelRenderer::ensure_textures(SDL_Renderer* ren, int panel_w, int panel_h)
         else if (src_w_ == 0) { src_w_ = rw; src_h_ = rh; }
     }
     if (panel_w <= 0 || panel_h <= 0) return;
-    if (panel_w == fit_w_ && panel_h == fit_h_ && left_art_ && (right_art_ || right_src_.empty())) return;
+    if (panel_w == fit_w_ && panel_h == fit_h_ &&
+        left_hud == fit_left_hud_ && right_hud == fit_right_hud_ &&
+        left_art_ && right_art_) {
+        return;
+    }
+
     fit_w_ = panel_w;
     fit_h_ = panel_h;
-    auto rebuild = [&](const std::vector<uint32_t>& src, bool left, SDL_Texture** tex) {
+    fit_left_hud_ = left_hud;
+    fit_right_hud_ = right_hud;
+
+    const float hud_h = hud_plate_height((float)panel_w, (float)panel_h);
+    auto rebuild = [&](const std::vector<uint32_t>& src, bool left, bool has_hud, SDL_Texture** tex) {
         if (*tex) { SDL_DestroyTexture(*tex); *tex = nullptr; }
-        if (src.empty() || src_w_ <= 0 || src_h_ <= 0) return;
         std::vector<uint32_t> fit;
-        build_cover(src, src_w_, src_h_, panel_w, panel_h, left, fit);
+        if (!src.empty() && src_w_ > 0 && src_h_ > 0) {
+            build_panel_texture(src, src_w_, src_h_, panel_w, panel_h, left, has_hud, hud_h, fit);
+        } else {
+            bake_side_art(fit, panel_w, panel_h, left);
+        }
         SDL_Texture* t = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, panel_w, panel_h);
         if (t) {
             SDL_UpdateTexture(t, nullptr, fit.data(), panel_w * 4);
@@ -245,167 +517,315 @@ void BezelRenderer::ensure_textures(SDL_Renderer* ren, int panel_w, int panel_h)
             *tex = t;
         }
     };
-    rebuild(left_src_, true, &left_art_);
-    rebuild(right_src_, false, &right_art_);
+    rebuild(left_src_, true, left_hud, &left_art_);
+    rebuild(right_src_, false, right_hud, &right_art_);
 }
 
-// Live control overlay on the left panel: the joystick gate with the four directions labelled and lit
-// while pressed, the four buttons, the START/COIN lamps, and a line naming everything held right now.
-// Everything sits in one translucent plate so it stays readable over the cabinet art.
+// Recessed CRT inner edge shadow and subtle rounded CRT corners on the 4:3 aperture.
+void BezelRenderer::draw_crt_frame(SDL_Renderer* ren, const SDL_FRect& game) const {
+    const int sh = std::clamp((int)std::lround(game.h * 0.008f), 4, 8);
+    for (int i = 0; i < sh; ++i) {
+        const float t = 1.0f - (float)i / (float)sh;
+        const uint8_t a = (uint8_t)(82.0f * t * t);
+        const float fi = (float)i;
+        // Left & right inner recess shadow
+        fill_rect(ren, game.x + fi, game.y, 1.0f, game.h, 0, 2, 6, a);
+        fill_rect(ren, game.x + game.w - 1.0f - fi, game.y, 1.0f, game.h, 0, 2, 6, a);
+        // Subtle top & bottom inner recess shadow
+        const uint8_t ta = (uint8_t)(a * 0.65f);
+        fill_rect(ren, game.x + fi, game.y + fi, game.w - 2.0f * fi, 1.0f, 0, 2, 6, ta);
+        fill_rect(ren, game.x + fi, game.y + game.h - 1.0f - fi, game.w - 2.0f * fi, 1.0f, 0, 2, 6, ta);
+    }
+
+    // Subtle rounded CRT glass corners (small radius so no arcade HUD pixels are ever clipped).
+    const int cr = std::clamp((int)std::lround(game.h * 0.011f), 4, 9);
+    for (int dy = 0; dy < cr; ++dy) {
+        const float fy = (float)cr - (float)dy - 0.5f;
+        const float span = (float)cr - std::sqrt(std::max(0.0f, (float)(cr * cr) - fy * fy));
+        if (span <= 0.2f) continue;
+        // Top-left, top-right, bottom-left, bottom-right
+        fill_rect(ren, game.x, game.y + (float)dy, span, 1.0f, 5, 7, 11, 255);
+        fill_rect(ren, game.x + game.w - span, game.y + (float)dy, span, 1.0f, 5, 7, 11, 255);
+        fill_rect(ren, game.x, game.y + game.h - 1.0f - (float)dy, span, 1.0f, 5, 7, 11, 255);
+        fill_rect(ren, game.x + game.w - span, game.y + game.h - 1.0f - (float)dy, span, 1.0f, 5, 7, 11, 255);
+    }
+}
+
+// Live control deck on the left panel: tactile 3D joystick with directional chevrons, 4 classic
+// colored Japanese arcade pushbuttons (Z/X/C/V), and illuminated START/COIN service buttons.
 void BezelRenderer::draw_controls(SDL_Renderer* ren, const SDL_FRect& panel,
                                   const GameTelemetry& tel, float time_s) const {
-    const float w = panel.w, h = panel.h;
-    const float bw = w - 6.0f, bh = std::min(h * 0.30f, w * 1.60f);
-    const float bx = panel.x + (w - bw) * 0.5f, by = panel.y + h * 0.012f;
-    const float pad = std::max(3.0f, bw * 0.03f);
-    const float ts = std::max(1.0f, std::floor((bw - 2.0f * pad) / (8.0f * 11.0f)));   // "P1 CONTROLS"
+    const float rim = (float)bezel_rim_width((int)std::lround(panel.w));
+    const float usable_w = std::max(40.0f, panel.w - rim);
+    const float bw = usable_w - 8.0f;
+    const float bh = hud_plate_height(panel.w, panel.h);
+    const float bx = panel.x + (usable_w - bw) * 0.5f;
+    const float by = panel.y + panel.h * 0.012f;
+    const float pad = std::max(4.0f, bw * 0.045f);
+    const float ts = std::max(1.0f, std::floor((bw - 2.0f * pad) / (8.0f * 11.5f)));
 
-    fill_rect(ren, bx, by, bw, bh, 5, 10, 14, 214);
-    fill_rect(ren, bx, by, bw, 2.0f, 70, 210, 130, 220);
-    fill_rect(ren, bx, by + bh - 2.0f, bw, 2.0f, 70, 210, 130, 120);
+    draw_hud_plate(ren, bx, by, bw, bh, 68, 232, 140);
 
-    draw_text_scaled(ren, bx + pad, by + pad * 0.5f, ts, 160, 250, 190, "P1 CONTROLS");
+    // Header title + live activity LED
+    const float hdr_h = std::max(14.0f, std::min(22.0f, bh * 0.115f));
+    draw_text_shadow(ren, bx + pad, by + 2.0f + (hdr_h - 8.0f * ts) * 0.5f, ts, 185, 255, 210, "P1 CONTROLS");
+    const bool any_in = tel.up || tel.down || tel.left || tel.right ||
+                        tel.btn1 || tel.btn2 || tel.btn3 || tel.btn4 || tel.start || tel.coin;
+    const float led_x = bx + bw - pad - 3.5f;
+    const float led_y = by + 2.0f + hdr_h * 0.5f;
+    if (any_in) fill_disc(ren, led_x, led_y, 5.0f, 70, 255, 150, 70);
+    fill_disc(ren, led_x, led_y, 2.5f, any_in ? 110 : 35, any_in ? 255 : 95, any_in ? 170 : 65, 255);
 
-    // 8-way gate; the stick rests at the centre and the four directions light up.
-    const float jcx = bx + bw * 0.50f, jcy = by + bh * 0.34f;
-    const float jr = std::min(bw * 0.18f, bh * 0.135f);
-    draw_circle_outline(ren, jcx, jcy, jr, 18, 45, 150, 100, 180);
-    SDL_SetRenderDrawColor(ren, 45, 110, 80, 140);
-    SDL_RenderLine(ren, jcx - jr, jcy, jcx + jr, jcy);
-    SDL_RenderLine(ren, jcx, jcy - jr, jcx, jcy + jr);
+    // 8-way arcade joystick gate
+    const float jcx = bx + bw * 0.50f;
+    const float jcy = by + bh * 0.37f;
+    const float jr = std::min(bw * 0.19f, bh * 0.145f);
+
+    // Recessed dust-washer well + double metallic gate ring
+    fill_disc(ren, jcx, jcy, jr + 2.5f, 4, 8, 12, 215);
+    draw_circle_outline(ren, jcx, jcy, jr + 2.0f, 24, 38, 82, 62, 175);
+    draw_circle_outline(ren, jcx, jcy, jr, 24, 62, 175, 118, 215);
+    SDL_SetRenderDrawColor(ren, 40, 105, 76, 110);
+    SDL_RenderLine(ren, jcx - jr + 2.0f, jcy, jcx + jr - 2.0f, jcy);
+    SDL_RenderLine(ren, jcx, jcy - jr + 2.0f, jcx, jcy + jr - 2.0f);
+
+    // Directional chevrons around the gate
+    const float chev_d = jr + std::max(7.5f, jr * 0.34f);
+    const float chev_s = std::max(3.5f, jr * 0.21f);
+    const struct { bool on; float dx, dy; int dir; } dirs[4] = {
+        {tel.up,    0.0f, -1.0f, 0},
+        {tel.down,  0.0f,  1.0f, 1},
+        {tel.left, -1.0f,  0.0f, 2},
+        {tel.right, 1.0f,  0.0f, 3},
+    };
+    for (const auto& d : dirs) {
+        const float ax = jcx + d.dx * chev_d;
+        const float ay = jcy + d.dy * chev_d;
+        if (d.on) {
+            fill_disc(ren, ax, ay, chev_s * 1.55f, 60, 255, 150, 72);
+            fill_arrow(ren, ax, ay, chev_s, d.dir, 145, 255, 195, 255);
+        } else {
+            fill_arrow(ren, ax, ay, chev_s, d.dir, 65, 105, 92, 170);
+        }
+    }
+
+    // Joystick shaft & 3D shaded arcade ball-top
     float dx = (tel.right ? 1.0f : 0.0f) - (tel.left ? 1.0f : 0.0f);
     float dy = (tel.down ? 1.0f : 0.0f) - (tel.up ? 1.0f : 0.0f);
     const float len = std::hypot(dx, dy);
     if (len > 0.01f) { dx /= len; dy /= len; }
-    const float sx = jcx + dx * jr * 0.58f, sy = jcy + dy * jr * 0.58f;
-    SDL_SetRenderDrawColor(ren, 120, 240, 160, 255);
+    const float sx = jcx + dx * jr * 0.56f;
+    const float sy = jcy + dy * jr * 0.56f;
+    const float ball_r = std::max(5.5f, jr * 0.37f);
+
+    // Metallic shaft (3 parallel lines for thickness)
+    SDL_SetRenderDrawColor(ren, 55, 78, 72, 230);
+    SDL_RenderLine(ren, jcx - 1.0f, jcy, sx - 1.0f, sy);
+    SDL_RenderLine(ren, jcx + 1.0f, jcy, sx + 1.0f, sy);
+    SDL_SetRenderDrawColor(ren, 170, 220, 195, 255);
     SDL_RenderLine(ren, jcx, jcy, sx, sy);
-    fill_disc(ren, sx, sy, std::max(3.0f, jr * 0.34f), len > 0.01f ? 120 : 40,
-              len > 0.01f ? 255 : 190, len > 0.01f ? 190 : 120, 255);
 
-    // Direction letters around the gate, lit while that direction is held.
-    const struct { const char* lbl; bool on; float x, y; } dirs[4] = {
-        {"U", tel.up,    0.0f, -1.0f},
-        {"D", tel.down,  0.0f,  1.0f},
-        {"L", tel.left, -1.0f,  0.0f},
-        {"R", tel.right, 1.0f,  0.0f},
-    };
-    for (const auto& d : dirs) {
-        const float tx = jcx + d.x * (jr + 8.0f * ts) - 4.0f * ts;
-        const float ty = jcy + d.y * (jr + 8.0f * ts) - 4.0f * ts;
-        draw_text_scaled(ren, tx, ty, ts, d.on ? 30 : 120, d.on ? 255 : 165, d.on ? 120 : 160, d.lbl);
-    }
+    // Ball-top glow, shadow, body, inner sheen, and crisp specular dot
+    if (len > 0.01f) fill_disc(ren, sx, sy, ball_r * 1.55f, 65, 255, 155, 65);
+    fill_disc(ren, sx + 1.5f, sy + 2.0f, ball_r, 0, 0, 0, 120);
+    fill_disc(ren, sx, sy, ball_r, len > 0.01f ? 42 : 26, len > 0.01f ? 195 : 130, len > 0.01f ? 115 : 85, 255);
+    fill_disc(ren, sx - ball_r * 0.12f, sy - ball_r * 0.14f, ball_r * 0.72f,
+              len > 0.01f ? 105 : 58, len > 0.01f ? 250 : 185, len > 0.01f ? 165 : 122, 255);
+    fill_disc(ren, sx - ball_r * 0.30f, sy - ball_r * 0.32f, std::max(1.5f, ball_r * 0.28f), 235, 255, 245, 235);
 
-    // Four buttons with their labels, lit while held.
-    const float row_y = by + bh * 0.64f;
-    const float br = std::min(bw * 0.075f, bh * 0.085f);
+    // Four concave Japanese-arcade-colored pushbuttons (Z, X, C, V)
+    const float row_y = by + bh * 0.675f;
+    const float br = std::min(bw * 0.095f, bh * 0.075f);
     const bool on[4] = {tel.btn1, tel.btn2, tel.btn3, tel.btn4};
-    const char* lbl[4] = {"Z", "X", "C", "V"};   // keyboard defaults for buttons 1-4
+    const char* lbl[4] = {"Z", "X", "C", "V"};
+    const uint8_t col[4][3] = {
+        { 58, 228, 138}, // Z: Bub emerald
+        { 68, 188, 255}, // X: Bob sky blue
+        {255, 196,  62}, // C: arcade gold
+        {245, 102, 180}, // V: arcade pink
+    };
     for (int i = 0; i < 4; ++i) {
-        const float cx = bx + bw * (0.17f + 0.22f * (float)i);
-        if (on[i]) { fill_disc(ren, cx, row_y, br * 1.45f, 40, 255, 150, 100); fill_disc(ren, cx, row_y, br, 150, 255, 190, 255); }
-        else { fill_disc(ren, cx, row_y, br, 16, 34, 42, 235); draw_circle_outline(ren, cx, row_y, br, 14, 50, 180, 125, 205); }
-        draw_text_scaled(ren, cx - 4.0f * ts, row_y - 4.0f * ts, ts, on[i] ? 10 : 130, on[i] ? 40 : 220, on[i] ? 30 : 175, lbl[i]);
+        const float cx = bx + bw * (0.175f + 0.2167f * (float)i);
+        const uint8_t cr = col[i][0], cg = col[i][1], cb = col[i][2];
+        if (on[i]) {
+            fill_disc(ren, cx, row_y, br * 1.55f, cr, cg, cb, 75);
+            fill_disc(ren, cx, row_y, br + 1.5f, 8, 14, 18, 245);
+            fill_disc(ren, cx, row_y, br, cr, cg, cb, 255);
+            fill_disc(ren, cx, row_y - br * 0.18f, br * 0.62f, 240, 255, 250, 95);
+            draw_text_scaled(ren, cx - 4.0f * ts, row_y - 4.0f * ts, ts, 8, 18, 16, lbl[i]);
+        } else {
+            fill_disc(ren, cx + 1.0f, row_y + 1.5f, br + 1.5f, 0, 0, 0, 120);
+            fill_disc(ren, cx, row_y, br + 1.5f, 10, 16, 22, 245);
+            fill_disc(ren, cx, row_y, br, (uint8_t)(cr / 5 + 10), (uint8_t)(cg / 5 + 12), (uint8_t)(cb / 5 + 16), 245);
+            draw_circle_outline(ren, cx, row_y, br, 16, cr, cg, cb, 185);
+            fill_disc(ren, cx, row_y - br * 0.28f, br * 0.45f, 255, 255, 255, 22);
+            draw_text_shadow(ren, cx - 4.0f * ts, row_y - 4.0f * ts, ts,
+                             (uint8_t)std::min(255, (int)cr / 2 + 120),
+                             (uint8_t)std::min(255, (int)cg / 2 + 120),
+                             (uint8_t)std::min(255, (int)cb / 2 + 120), lbl[i]);
+        }
     }
 
-    // START / COIN lamps, each in its own column so the labels never run into the other lamp.
-    const float lamp_r = std::max(3.0f, br * 0.55f);
-    const float ly = by + bh * 0.82f;
-    const float lx = bx + pad + lamp_r;
-    fill_disc(ren, lx, ly, lamp_r, tel.start ? 110 : 30, tel.start ? 255 : 55, tel.start ? 150 : 55, 245);
-    draw_text_scaled(ren, lx + lamp_r * 2.0f, ly - 4.0f * ts, ts, tel.start ? 140 : 150, tel.start ? 255 : 175, tel.start ? 170 : 165, "START");
-    const float lx2 = bx + bw * 0.56f + lamp_r;
-    fill_disc(ren, lx2, ly, lamp_r, tel.coin ? 255 : 30, tel.coin ? 210 : 55, tel.coin ? 70 : 55, 245);
-    draw_text_scaled(ren, lx2 + lamp_r * 2.0f, ly - 4.0f * ts, ts, tel.coin ? 255 : 150, tel.coin ? 230 : 175, tel.coin ? 120 : 165, "COIN");
+    // Illuminated START / COIN arcade service buttons at bottom of the plate
+    const float glow = 0.55f + 0.45f * std::sin(time_s * 5.0f);
+    const float btn_h = std::max(15.0f, bh * 0.115f);
+    const float btn_y = by + bh - pad - btn_h - 1.0f;
+    const float gap = 5.0f;
+    const float btn_w = (bw - 2.0f * pad - gap) * 0.5f;
 
-    // Everything held right now, spelled out (what the game is actually receiving).
-    char held[64]; held[0] = 0;
-    auto add = [&](const char* t) { if (held[0]) std::strncat(held, " ", sizeof held - std::strlen(held) - 1);
-                                    std::strncat(held, t, sizeof held - std::strlen(held) - 1); };
+    auto draw_service_btn = [&](float x, const char* text, bool active,
+                                uint8_t ar, uint8_t ag, uint8_t ab) {
+        if (active) {
+            fill_rect(ren, x - 1.0f, btn_y - 1.0f, btn_w + 2.0f, btn_h + 2.0f,
+                      ar, ag, ab, (uint8_t)(85.0f * glow));
+            fill_rect(ren, x, btn_y, btn_w, btn_h, (uint8_t)(ar / 3), (uint8_t)(ag / 3), (uint8_t)(ab / 3), 235);
+            draw_rect_outline(ren, x, btn_y, btn_w, btn_h, ar, ag, ab, 240);
+        } else {
+            fill_rect(ren, x, btn_y, btn_w, btn_h, 12, 19, 26, 225);
+            draw_rect_outline(ren, x, btn_y, btn_w, btn_h, 58, 78, 92, 165);
+        }
+        const float dot_r = std::max(2.2f, btn_h * 0.17f);
+        const float dot_x = x + dot_r + 4.5f;
+        const float dot_y = btn_y + btn_h * 0.5f;
+        if (active) fill_disc(ren, dot_x, dot_y, dot_r * 1.8f, ar, ag, ab, 100);
+        fill_disc(ren, dot_x, dot_y, dot_r, active ? ar : 45, active ? ag : 62, active ? ab : 70, 255);
 
-    if (tel.up) add("U");
-    if (tel.down) add("D");
-    if (tel.left) add("L");
-    if (tel.right) add("R");
-    if (tel.btn1) add("Z");
-    if (tel.btn2) add("X");
-    if (tel.btn3) add("C");
-    if (tel.btn4) add("V");
-    if (tel.start) add("ST");
-    if (tel.coin) add("CN");
-    draw_text_scaled(ren, bx + pad, by + bh - pad - 8.0f * ts - 2.0f, ts, held[0] ? 120 : 90, held[0] ? 255 : 110,
-                     held[0] ? 180 : 110, held[0] ? held : "-");
-
-    const float glow = 0.5f + 0.5f * std::sin(time_s * 3.0f);
-    if (tel.coin || tel.start)
-        fill_rect(ren, bx, by, bw, 2.0f, 120, 255, 180, (uint8_t)(110 + 110 * glow));
+        const float tx = dot_x + dot_r + 4.0f;
+        const float ty = btn_y + (btn_h - 8.0f * ts) * 0.5f;
+        draw_text_shadow(ren, tx, ty, ts,
+                         active ? 245 : 155, active ? 255 : 175, active ? 245 : 185, text);
+    };
+    draw_service_btn(bx + pad, "START", tel.start, 80, 245, 145);
+    draw_service_btn(bx + pad + btn_w + gap, "COIN", tel.coin, 255, 205, 70);
 }
 
-// Score / high score / lives / round, plus the host status, on the right panel. Values are formatted with
-// the game's own convention (score in points, round as "A-1") so they read the same as the arcade HUD.
+// Arcade scoreboard and host telemetry on the right panel: 1UP, HIGH, visual LIVES orbs, ROUND badge,
+// and a compact engine/FPS footer.
 void BezelRenderer::draw_stats(SDL_Renderer* ren, const SDL_FRect& panel,
                                const GameTelemetry& tel, float time_s) const {
-    (void)time_s;
-    const float w = panel.w, h = panel.h;
-    const float bw = w - 6.0f;
-    const float bx = panel.x + (w - bw) * 0.5f;
-    const float pad = std::max(3.0f, bw * 0.03f);
-    // Eight characters per row is the widest line, so the readout keeps 2x text down to ~16:9 at 1194 px.
-    const float ts = std::max(1.0f, std::floor((bw - 2.0f * pad) / (8.0f * 8.0f)));
-    const float line = 10.0f * ts;
-    const float bh = pad * 2.0f + 6.0f * line + 2.0f * 9.0f + 6.0f;
-    const float by = panel.y + h * 0.012f;
+    const float rim = (float)bezel_rim_width((int)std::lround(panel.w));
+    const float usable_w = std::max(40.0f, panel.w - rim);
+    const float bw = usable_w - 8.0f;
+    const float bh = hud_plate_height(panel.w, panel.h);
+    const float bx = panel.x + rim + (usable_w - bw) * 0.5f;
+    const float by = panel.y + panel.h * 0.012f;
+    const float pad = std::max(4.0f, bw * 0.045f);
 
-    fill_rect(ren, bx, by, bw, bh, 5, 10, 14, 214);
-    fill_rect(ren, bx, by, bw, 2.0f, 70, 170, 235, 220);
-    fill_rect(ren, bx, by + bh - 2.0f, bw, 2.0f, 70, 170, 235, 120);
+    draw_hud_plate(ren, bx, by, bw, bh, 72, 188, 255);
+
+    const float ts_sm = std::max(1.0f, std::floor((bw - 2.0f * pad) / (8.0f * 11.5f)));
+    const float ts_val = std::max(1.0f, std::floor((bw - 2.0f * pad - 8.0f) / (8.0f * 7.5f)));
+    const float hdr_h = std::max(14.0f, std::min(22.0f, bh * 0.115f));
+
+    // Header title + live playing LED
+    draw_text_shadow(ren, bx + pad, by + 2.0f + (hdr_h - 8.0f * ts_sm) * 0.5f, ts_sm, 185, 232, 255, "ARCADE HUD");
+    const float pulse = 0.65f + 0.35f * std::sin(time_s * 3.5f);
+    const float led_x = bx + bw - pad - 3.5f;
+    const float led_y = by + 2.0f + hdr_h * 0.5f;
+    if (tel.playing) fill_disc(ren, led_x, led_y, 5.0f, 72, 188, 255, (uint8_t)(85.0f * pulse));
+    fill_disc(ren, led_x, led_y, 2.5f, tel.playing ? 120 : 40, tel.playing ? 225 : 85, tel.playing ? 255 : 115, 255);
+
+    // Body layout distributed cleanly between header and footer
+    const float body_y0 = by + 2.0f + hdr_h + 4.0f;
+    const float foot_h = std::max(22.0f, bh * 0.145f);
+    const float foot_y = by + bh - foot_h - 3.0f;
+    const float body_h = std::max(40.0f, foot_y - body_y0 - 3.0f);
 
     char text[64];
-    // A label on the left and its value right-aligned against the plate's inner edge.
-    auto row = [&](float y, const char* label, const char* value, uint8_t lr, uint8_t lg, uint8_t lb,
-                   uint8_t vr, uint8_t vg, uint8_t vb) {
-        draw_text_scaled(ren, bx + pad, y, ts, lr, lg, lb, label);
-        const float vw = 8.0f * ts * (float)std::strlen(value);
-        draw_text_scaled(ren, bx + bw - pad - vw, y, ts, vr, vg, vb, value);
+
+    // Helper for a recessed LED score trough (label + right-aligned big digits)
+    auto draw_score_block = [&](float y, float h, const char* label, unsigned long long val,
+                                uint8_t lr, uint8_t lg, uint8_t lb,
+                                uint8_t vr, uint8_t vg, uint8_t vb) {
+        draw_text_shadow(ren, bx + pad, y, ts_sm, lr, lg, lb, label);
+        const float box_y = y + 8.0f * ts_sm + 3.0f;
+        const float max_bh = std::max(8.0f * ts_val + 4.0f, h - (8.0f * ts_sm + 6.0f));
+        const float box_h = std::min(max_bh, 8.0f * ts_val + 9.0f);
+        fill_rect(ren, bx + pad, box_y, bw - 2.0f * pad, box_h, 4, 8, 13, 220);
+        draw_rect_outline(ren, bx + pad, box_y, bw - 2.0f * pad, box_h, lr, lg, lb, 65);
+        std::snprintf(text, sizeof text, "%llu", val % 10000000ull);
+        const float vw = 8.0f * ts_val * (float)std::strlen(text);
+        const float vy = box_y + (box_h - 8.0f * ts_val) * 0.5f;
+        draw_text_shadow(ren, bx + bw - pad - 4.0f - vw, vy, ts_val, vr, vg, vb, text);
     };
-    auto value = [&](float y, const char* v, uint8_t r, uint8_t g, uint8_t b) {
-        const float vw = 8.0f * ts * (float)std::strlen(v);
-        draw_text_scaled(ren, bx + bw - pad - vw, y, ts, r, g, b, v);
-    };
-    float y = by + pad;
-    draw_text_scaled(ren, bx + pad, y, ts, 140, 255, 170, "1UP");      // green, like "1UP"
-    std::snprintf(text, sizeof text, "%llu", tel.score % 10000000ull);
-    value(y + line, text, 200, 255, 215);
-    y += 2.0f * line;
-    draw_text_scaled(ren, bx + pad, y, ts, 255, 120, 200, "HIGH");     // pink, like "HIGH SCORE"
-    std::snprintf(text, sizeof text, "%llu", tel.hiscore % 10000000ull);
-    value(y + line, text, 255, 200, 230);
-    y += 2.0f * line;
-    std::snprintf(text, sizeof text, "%d", tel.lives);
-    row(y, "LIVES", text, 225, 230, 220, 225, 230, 220);
-    y += line;
+
+    const float score_h = body_h * 0.31f;
+    draw_score_block(body_y0 + 1.0f, score_h, "1UP", tel.score, 95, 245, 155, 215, 255, 228);
+    draw_score_block(body_y0 + score_h + 5.0f, score_h, "HIGH", tel.hiscore, 255, 120, 200, 255, 215, 238);
+
+    // LIVES row with visual emerald bubble/dragon pips
+    const float row1_y = body_y0 + (score_h + 5.0f) * 2.0f + 1.0f;
+    const float row_h = std::max(14.0f, (foot_y - row1_y - 4.0f) * 0.5f);
+    draw_text_shadow(ren, bx + pad, row1_y + (row_h - 8.0f * ts_sm) * 0.5f, ts_sm, 185, 205, 215, "LIVES");
+    if (tel.lives > 0) {
+        const int pips = std::min(tel.lives, 5);
+        const float pr = std::clamp(row_h * 0.27f, 3.0f, 5.0f);
+        const float step = pr * 2.5f;
+        const float start_x = bx + bw - pad - pr - (float)(pips - 1) * step;
+        const float py = row1_y + row_h * 0.5f;
+        for (int i = 0; i < pips; ++i) {
+            const float px = start_x + (float)i * step;
+            fill_disc(ren, px, py, pr * 1.4f, 68, 232, 140, 65);
+            fill_disc(ren, px, py, pr, 58, 225, 132, 255);
+            fill_disc(ren, px - pr * 0.3f, py - pr * 0.3f, std::max(1.0f, pr * 0.32f), 235, 255, 245, 235);
+        }
+        if (tel.lives > 5) {
+            std::snprintf(text, sizeof text, "+%d", tel.lives - 5);
+            const float ew = 8.0f * ts_sm * (float)std::strlen(text);
+            draw_text_shadow(ren, start_x - pr - ew - 3.0f, row1_y + (row_h - 8.0f * ts_sm) * 0.5f,
+                             ts_sm, 130, 255, 180, text);
+        }
+    } else {
+        const float vw = 8.0f * ts_sm;
+        draw_text_shadow(ren, bx + bw - pad - vw, row1_y + (row_h - 8.0f * ts_sm) * 0.5f, ts_sm, 110, 125, 135, "0");
+    }
+
+    // ROUND row with highlighted arcade gold badge
+    const float row2_y = row1_y + row_h + 1.0f;
+    draw_text_shadow(ren, bx + pad, row2_y + (row_h - 8.0f * ts_sm) * 0.5f, ts_sm, 185, 205, 215, "ROUND");
     if (tel.playing)
         std::snprintf(text, sizeof text, "%c-%d", (char)('A' + std::min(tel.world, 25)), tel.round_in_world);
     else
         std::snprintf(text, sizeof text, "--");
-    row(y, "ROUND", text, 225, 230, 220, 225, 230, 220);
-    y += line + 2.0f;
+    const float rw = 8.0f * ts_sm * (float)std::strlen(text) + 8.0f;
+    const float rh = std::max(8.0f * ts_sm + 4.0f, row_h - 2.0f);
+    const float rx = bx + bw - pad - rw;
+    const float ry = row2_y + (row_h - rh) * 0.5f;
+    fill_rect(ren, rx, ry, rw, rh, tel.playing ? 38 : 14, tel.playing ? 30 : 20, tel.playing ? 12 : 28, 225);
+    draw_rect_outline(ren, rx, ry, rw, rh,
+                      tel.playing ? 255 : 70, tel.playing ? 200 : 90, tel.playing ? 72 : 110,
+                      tel.playing ? 185 : 110);
+    draw_text_shadow(ren, rx + 4.0f, ry + (rh - 8.0f * ts_sm) * 0.5f, ts_sm,
+                     tel.playing ? 255 : 115, tel.playing ? 225 : 130, tel.playing ? 115 : 145, text);
 
+    // Compact host telemetry footer
+    fill_rect(ren, bx + pad, foot_y, bw - 2.0f * pad, 1.0f, 72, 188, 255, 70);
 #ifdef BS_NATIVE
-    const char* engine = tel.native_active ? "native" : "interp";
+    const bool is_native = tel.native_active;
+    const char* engine = is_native ? "NATIVE" : "INTERP";
 #else
-    const char* engine = "interp";
+    const bool is_native = false;
+    const char* engine = "INTERP";
 #endif
-    std::snprintf(text, sizeof text, "%.0f fps  x%d %s", tel.fps, tel.render_scale, tel.hd_textures ? "HD" : "");
-    draw_text_scaled(ren, bx + pad, y, 1.0f, 120, 150, 132, text);
-    std::snprintf(text, sizeof text, "%s  f%llu", engine, tel.frame % 1000000ull);
-    draw_text_scaled(ren, bx + pad, y + 9.0f, 1.0f, 120, 150, 132, text);
+    const float fy1 = foot_y + 4.0f;
+    std::snprintf(text, sizeof text, "%.0f FPS", tel.fps);
+    draw_text_scaled(ren, bx + pad, fy1, 1.0f, 155, 195, 215, text);
+    std::snprintf(text, sizeof text, "x%d%s", tel.render_scale, tel.hd_textures ? " HD" : "");
+    draw_text_scaled(ren, bx + bw - pad - 8.0f * (float)std::strlen(text), fy1, 1.0f,
+                     tel.hd_textures ? 130 : 135, tel.hd_textures ? 245 : 165, tel.hd_textures ? 255 : 185, text);
+
+    const float fy2 = fy1 + 10.0f;
+    draw_text_scaled(ren, bx + pad, fy2, 1.0f,
+                     is_native ? 105 : 240, is_native ? 235 : 185, is_native ? 155 : 85, engine);
+    std::snprintf(text, sizeof text, "F%llu", tel.frame % 1000000ull);
+    draw_text_scaled(ren, bx + bw - pad - 8.0f * (float)std::strlen(text), fy2, 1.0f, 115, 140, 155, text);
 }
 
 void BezelRenderer::draw_scanlines(SDL_Renderer* ren, const SDL_FRect& game, int strength) const {
     if (strength <= 0) return;
-    const float step = strength == 2 ? 2.0f : 3.0f;
-    const uint8_t alpha = strength == 2 ? 70 : 35;
+    const float step = (strength == 2 || game.h <= 480.0f) ? 2.0f : 3.0f;
+    const uint8_t alpha = strength == 2 ? 84 : 38;
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(ren, 0, 0, 0, alpha);
     for (float y = game.y; y < game.y + game.h; y += step) {
         SDL_FRect row{ game.x, y, game.w, 1.0f };
@@ -418,50 +838,27 @@ void BezelRenderer::render(SDL_Renderer* ren, int out_w, int out_h,
                            const GameTelemetry& tel,
                            const BezelConfig& cfg,
                            float time_s) {
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
     if (!is_active(out_w, out_h, cfg)) {
         draw_scanlines(ren, game_rect, cfg.scanlines);
         return;
     }
+
     const SDL_FRect left{0, 0, game_rect.x, (float)out_h};
     const SDL_FRect right{game_rect.x + game_rect.w, 0, (float)out_w - (game_rect.x + game_rect.w), (float)out_h};
-    ensure_textures(ren, (int)std::lround(left.w), (int)std::lround(left.h));
+    ensure_textures(ren, (int)std::lround(left.w), (int)std::lround(left.h),
+                    cfg.anim_controls, cfg.status_strip);
 
-    // Backdrop behind the panels (the fitted art covers it; this only fills rounding edges). A fill rect
-    // is used instead of a scaled texture: with the software renderer a full-surface scaled blit costs more
-    // than everything else in the frame.
-    SDL_SetRenderDrawColor(ren, 10, 13, 18, 255);
-    SDL_FRect lp_fill{0, 0, std::ceil(left.w), (float)out_h};
-    SDL_FRect rp_fill{std::floor(right.x), 0, std::ceil(right.w), (float)out_h};
-    SDL_RenderFillRect(ren, &lp_fill);
-    SDL_RenderFillRect(ren, &rp_fill);
-    // The fitted art already has the panel's exact size and the cover crop baked in.
-    if (left_art_) SDL_RenderTexture(ren, left_art_, nullptr, &left);
-    else {
-        std::vector<uint32_t> px;
-        bake_side_art(px, (int)left.w, (int)left.h, true);
-        SDL_Texture* t = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_STREAMING,
-                                           (int)left.w, (int)left.h);
-        if (t) { SDL_UpdateTexture(t, nullptr, px.data(), (int)left.w * 4); SDL_RenderTexture(ren, t, nullptr, &left); SDL_DestroyTexture(t); }
-    }
+    // Backdrop fill only covers sub-pixel rounding seams behind the baked textures.
+    fill_rect(ren, 0, 0, std::ceil(left.w), (float)out_h, 10, 13, 18, 255);
+    fill_rect(ren, std::floor(right.x), 0, std::ceil(right.w), (float)out_h, 10, 13, 18, 255);
+
+    if (left_art_)  SDL_RenderTexture(ren, left_art_, nullptr, &left);
     if (right_art_) SDL_RenderTexture(ren, right_art_, nullptr, &right);
-    else {
-        std::vector<uint32_t> px;
-        bake_side_art(px, (int)right.w, (int)right.h, false);
-        SDL_Texture* t = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_STREAMING,
-                                           (int)right.w, (int)right.h);
-        if (t) { SDL_UpdateTexture(t, nullptr, px.data(), (int)right.w * 4); SDL_RenderTexture(ren, t, nullptr, &right); SDL_DestroyTexture(t); }
-    }
-
-    // A thin accent line on each side of the aperture (green left, blue right, the dragons' colours).
-    SDL_SetRenderDrawColor(ren, 60, 200, 120, 190);
-    SDL_FRect rim_l{game_rect.x - 2.0f, 0, 2.0f, (float)out_h};
-    SDL_RenderFillRect(ren, &rim_l);
-    SDL_SetRenderDrawColor(ren, 70, 170, 235, 190);
-    SDL_FRect rim_r{game_rect.x + game_rect.w, 0, 2.0f, (float)out_h};
-    SDL_RenderFillRect(ren, &rim_r);
 
     if (cfg.anim_controls) draw_controls(ren, left, tel, time_s);
-    if (cfg.status_strip) draw_stats(ren, right, tel, time_s);
+    if (cfg.status_strip)  draw_stats(ren, right, tel, time_s);
 
     draw_scanlines(ren, game_rect, cfg.scanlines);
+    draw_crt_frame(ren, game_rect);
 }
