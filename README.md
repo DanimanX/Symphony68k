@@ -83,14 +83,19 @@ Command-line switches: `--interpreter`, `--native`, `--native-verify`, `--native
 
 ## Building
 
-The build needs a Taitof3Decomp checkout — either the optional submodule (`git clone --recursive`, or CMake fetches it)
-or your own copy via `-DBS_DECOMP_DIR=/path/to/Taitof3Decomp` — plus Python 3 for the table generator.
+The build needs a Taitof3Decomp checkout plus Python 3 for the table generator. The decompilation is a submodule, so
+a plain clone gets it:
 
 ```sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBS_DECOMP_DIR=/path/to/Taitof3Decomp
+gh repo clone DanimanX/BubbleSymphonyRecomp -- --recursive   # or: git clone --recursive <url>
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build
 ```
+
+If the clone skipped submodules, configure fetches it (`git submodule update --init`, and a shallow `git clone` into
+`external/Taitof3Decomp` when there is no submodule link at all). To build against your own decompilation checkout,
+pass `-DBS_DECOMP_DIR=/path/to/Taitof3Decomp`.
 
 SDL3 is used from the system if present, otherwise downloaded and linked statically (`-DBS_FETCH_SDL=OFF` to forbid
 that). Dependencies for static SDL3 on Linux: the usual X11/Wayland/ALSA/Pulse development packages.
