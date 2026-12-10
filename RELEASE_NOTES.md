@@ -26,7 +26,7 @@ Verified here: interpreter frame 600 is 97.9 % pixel-identical to MAME (the diff
 circles), and with the shipped profile the native run tracks the interpreter over 3000 frames (97.1 % of pixels; the rest
 is a one-frame animation phase). Not verified: sound by ear, handhelds, and routines the attract demo never reaches.
 
-## Symphony68k 0.0.1 — first release
+## 0.0.1 — first release (published as BubbleSymphonyRecomp)
 
 A native recompilation of **Bubble Bobble II / Bubble Symphony** (Taito F3, 1994) for PC and handhelds, built on the
 C decompilation in [Taitof3Decomp](https://github.com/DanimanX/Taitof3Decomp) and the porting layer of
