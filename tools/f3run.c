@@ -31,7 +31,7 @@ int main(int argc, char **argv) {
     for (int i = 0; i < frames; i++) {
         f3_run_frame(&M);
         if (M.break_hit) {
-            printf("BREAK at frame %d pc=%06x\n", i, m68k_get_reg(NULL, M68K_REG_PC));
+            printf("BREAK at frame %d pc=%06x sr=%04x\n", i, m68k_get_reg(NULL, M68K_REG_PC), (unsigned)m68k_get_reg(NULL, M68K_REG_SR));
             for (int r = 0; r < 8; r++) printf("D%d=%08x A%d=%08x\n", r, m68k_get_reg(NULL, (m68k_register_t)(M68K_REG_D0 + r)), r, m68k_get_reg(NULL, (m68k_register_t)(M68K_REG_A0 + r)));
             unsigned sp = m68k_get_reg(NULL, M68K_REG_SP);
             for (int k = 0; k < 8; k++) printf("[SP+%02x]=%08x\n", k * 4, M.wram[(sp - 0x400000 + k*4) & 0x1FFFF] << 24 | M.wram[(sp - 0x400000 + k*4 + 1) & 0x1FFFF] << 16 | M.wram[(sp - 0x400000 + k*4 + 2) & 0x1FFFF] << 8 | M.wram[(sp - 0x400000 + k*4 + 3) & 0x1FFFF]);

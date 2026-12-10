@@ -1,3 +1,28 @@
+## Unreleased — end-to-end verification fixes
+
+The port was booted and played with a real `bublbob2.zip` (Ver 2.6O) and compared frame by frame against MAME.
+Three integration bugs in the native-code path showed up and are fixed:
+
+- **Interrupt mask lost on native return.** `store_regs` only wrote `SR` back for exception-kind entries, which the
+  generated table never has, so a translated routine that lowers the mask (`andi.w #$f0ff,sr`) never did. The mask,
+  `S` and trace bits are now committed (the condition codes stay with the CPU: some translations do not reproduce a
+  routine's final CCR).
+- **Scheduler context switches resumed at the caller.** The dispatcher always continued at the return address on the
+  stack. Bubble Bobble II's cooperative scheduler (`0x0E95A8`) restores another task's registers and sets `PC` itself,
+  so the game resumed in the wrong task; a routine that moves `PC` now decides where execution continues. This is what
+  unblocked the boot.
+- **Native calls without a cycle cost.** A routine with no measured cost charged zero emulated time, which
+  desynchronised the VBlank handshake from the CPU and made the watchdog reset the game every ~3 s. Only routines with a
+  cost measured by `--native-verify` now dispatch natively.
+
+`src/native/native_profile.tsv` now ships the profile measured that way — **173 routines, 169 clean**, over power-on and
+the attract demo — and everything else stays in the interpreter. A profile with no entries behaves exactly like
+`--interpreter`.
+
+Verified here: interpreter frame 600 is 97.9 % pixel-identical to MAME (the differences are 1-pixel edges on the bubble
+circles), and with the shipped profile the native run tracks the interpreter over 3000 frames (97.1 % of pixels; the rest
+is a one-frame animation phase). Not verified: sound by ear, handhelds, and routines the attract demo never reaches.
+
 ## BubbleSymphonyRecomp 0.0.1 — first release
 
 A native recompilation of **Bubble Bobble II / Bubble Symphony** (Taito F3, 1994) for PC and handhelds, built on the

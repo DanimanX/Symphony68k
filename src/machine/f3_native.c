@@ -99,12 +99,23 @@ static void load_regs(f3regs_t *r) {
     r->pc = m68k_get_reg(NULL, M68K_REG_PC);
     r->sr = (uint16_t)m68k_get_reg(NULL, M68K_REG_SR);
 }
-static void store_regs(const f3regs_t *r, uint32_t pc, int set_sr) {
+/* Where the CPU continues after a native call. A translation that models the ROM's own control transfer (its
+   rts, or a scheduler resuming another task) leaves r->pc past the entry address; one that models only the
+   body leaves it untouched and the return address on the stack decides. */
+static uint32_t call_target(const bs_native_entry_t *e, const f3regs_t *r, uint32_t sp0) {
+    return r->pc != e->addr ? r->pc : bs_nb_rd32(sp0);
+}
+
+/* Interrupt mask, S and trace bits come from the routine; the condition codes stay as the CPU has them. The
+   translations do not always reproduce a routine's final CCR (verify: 0x2700 vs 0x2704 on a plain call), but
+   the mask is what the machine depends on: dropping it left the game with interrupts disabled after boot. */
+static void store_regs(const f3regs_t *r, uint32_t pc) {
     for (int i = 0; i < 8; i++) {
         m68k_set_reg((m68k_register_t)(M68K_REG_D0 + i), r->d[i]);
         m68k_set_reg((m68k_register_t)(M68K_REG_A0 + i), r->a[i]);
     }
-    if (set_sr) m68k_set_reg(M68K_REG_SR, r->sr);
+    uint32_t sr = (uint32_t)m68k_get_reg(NULL, M68K_REG_SR);
+    m68k_set_reg(M68K_REG_SR, (sr & 0x001Fu) | (r->sr & 0xFFE0u));
     m68k_set_reg(M68K_REG_PC, pc);
 }
 
@@ -234,11 +245,15 @@ static void bs_hook(unsigned pc) {
         ram_pack(V.post_ram);
         ram_unpack(pre_ram);                                                           /* back to the pre-call state */
         V.active = 1; V.e = e; V.ei = idx - 1; V.sp0 = sp0; V.post = r; V.steps = 0;
-        V.expect_pc = e->kind == BS_KIND_FN ? (uint32_t)(bs_nb_rd32(sp0)) : r.pc;
+        V.expect_pc = call_target(e, &r, sp0);
         V.cycles0 = f3_cycles_now();
         imm_n = 0; G->mmio_hook = imm_hook;
         return;                                                                        /* interpreter does the call */
     }
+    /* No measured cost means no cycle charge: the native call would spend zero emulated time and the game's
+       timing (VBlank handshakes, EEPROM busy periods, sound board) would drift and eventually stall. Only
+       routines with a cost measured by a --native-verify run dispatch natively; the rest stay interpreted. */
+    if (!st->avg_cycles) return;
     jn = 0; jactive = 1; jmmio = 0;
     int rc = e->fn(g_fm, &r);
     jactive = 0;
@@ -250,8 +265,8 @@ static void bs_hook(unsigned pc) {
         return;                                                                        /* interpreter runs it */
     }
     jn = 0;
-    uint32_t newpc = e->kind == BS_KIND_FN ? bs_nb_rd32(sp0) : r.pc;
-    store_regs(&r, newpc, e->kind == BS_KIND_EXC);
+    uint32_t newpc = call_target(e, &r, sp0);
+    store_regs(&r, newpc);
     if (st->avg_cycles) {
         m68k_modify_timeslice(-st->avg_cycles);
         G->native_charged += st->avg_cycles;

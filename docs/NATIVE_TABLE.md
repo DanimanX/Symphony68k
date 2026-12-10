@@ -39,12 +39,17 @@ where a mis-entered routine shows up as a mismatch instead of corrupting state.
 `src/machine/f3_native.c` installs a Musashi instruction hook. When the PC reaches a table entry:
 
 - the routine runs against the real bus inside a write journal;
-- if it returns `0`, the registers are stored, the return address is popped and execution continues natively;
+- if it returns `0`, the registers are stored and execution continues where the translation says: at its own `PC`
+  when it modelled the control transfer (its `RTS`, or a scheduler resuming another task), otherwise at the return
+  address on the stack. The interrupt mask and `S`/trace bits of the translated `SR` are written back; the condition
+  codes stay with the CPU, because a few translations do not reproduce a routine's final CCR;
 - if it returns `-1` (a path the translation does not cover), the journalled RAM writes are rolled back and the call is
   replayed in the interpreter. MMIO writes that were already issued cannot be undone and are counted
   (`mmio_dirty_bailouts`);
-- with a loaded profile, only routines marked `clean` are hooked and each native call charges the routine's measured
-  cycle cost, so timing stays close to the interpreter's.
+- a routine is dispatched only when the profile carries a measured cycle cost for it, and only the routines marked
+  `clean` are hooked. A native call with no measured cost would spend no emulated time: the VBlank handshake, EEPROM
+  busy periods and sound board are all cycle-driven, and the game desynchronised and stalled about every three seconds
+  until the watchdog reset it.
 
 The sound 68000 shares the Musashi hook; its PCs are filtered out before any lookup.
 
@@ -59,10 +64,11 @@ The sound 68000 shares the Musashi hook; its PCs are filtered out before any loo
 ./bubblesymphony bublbob2.zip --native-profile build/native_profile.tsv
 ```
 
-`src/native/native_profile.tsv` is embedded at build time by `tools/embed_profile.py`. It ships **empty**: without a
-profile the port uses the call-entry set above. Once you have generated a profile with your own ROM, commit it — it is
-the mechanism ReplicantGaiden uses, and it is what turns "translated and individually verified" into "verified in this
-integration".
+`src/native/native_profile.tsv` is embedded at build time by `tools/embed_profile.py`. The copy that ships was measured
+over 3000 frames (power-on, Taito screen, attract demo): **173 routines, 169 clean**, and everything else stays in the
+interpreter. Regenerate and commit it with your own ROM to widen the set — it is the mechanism ReplicantGaiden uses, and
+it is what turns "translated and individually verified" into "verified in this integration". A profile with no entries
+behaves exactly like `--interpreter`.
 
 `--native-only` / `--native-skip` take comma-separated hex addresses; `--native-force` clears a profile's `dirty`
 verdicts for development.

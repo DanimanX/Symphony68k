@@ -1,13 +1,190 @@
 # Native verification profile for Bubble Bobble II.
 #
 # One line per routine: ADDR<TAB>STATUS<TAB>AVG_CYCLES<TAB>VERIFIED<TAB>MISMATCHES<TAB>NAME
-# STATUS "clean" means the translation was bit-exact against the interpreter for every sampled call;
-# "dirty" keeps the routine in the 68000 interpreter.
+# STATUS "clean" means the translation was bit-exact against the interpreter for every sampled call
+# and it was measured executing natively with this cycle cost; "dirty" keeps the routine in the 68000
+# interpreter. A routine with no line here is not dispatched natively either: a native call whose cost
+# is unknown would spend no emulated time, and the VBlank handshake, EEPROM busy periods and sound board
+# would drift until the game stalls.
 #
-# This file ships EMPTY on purpose. It is produced by running
+# Regenerate (and extend) it with your own ROM set by running
 #
-#     ./bubblesymphony bublbob2.zip --headless 4000 out.ppm --native-verify
-#     ./bubblesymphony bublbob2.zip --native-profile-out build/native_profile.tsv --headless 4000 out.ppm
+#     ./bubblesymphony bublbob2.zip --headless 4000 out.ppm --native-verify --native-profile-out p.tsv
 #
-# with your own ROM set, then committing the result (addresses and cycle counts only: no ROM data).
-# Until a profile exists, every routine runs in the interpreter; see docs/NATIVE_TABLE.md.
+# then commit the result (addresses and cycle counts only: no ROM data). This file was measured that way
+# over 3000 frames (power-on, Taito screen and the attract demo) with the Ver 2.6O set; routines the demo
+# never reaches stay interpreted until a longer run measures them.
+
+000464	clean	22624	1	0	Bb 0x000464
+000976	clean	40	304	0	Bb 0x000976
+00099A	clean	23	304	0	Bb 0x00099A
+0015D0	clean	34	304	0	Bb 0x0015D0
+0015FC	clean	30	1	0	Bb 0x0015FC
+003876	clean	30623	1	0	Bb 0x003876
+005FA6	clean	34	187	0	Bb 0x005FA6
+005FC6	clean	34	3	0	Bb 0x005FC6
+00606A	clean	1040	302	0	Bb 0x00606A
+00657A	clean	88	304	0	Bb 0x00657A
+00D4BE	clean	1054	110	0	Bb 0x00D4BE
+00D522	clean	133	303	0	Bb 0x00D522
+00D57A	clean	601	301	0	Bb 0x00D57A
+00D766	clean	128	240	0	Bb 0x00D766
+00D88E	clean	148	240	0	Bb 0x00D88E
+00D92C	clean	95	240	0	Bb 0x00D92C
+00E824	dirty	49	240	8	Bb 0x00E824
+00F008	clean	191	303	0	Bb 0x00F008
+014FEC	clean	4822	303	0	Bb 0x014FEC
+015048	clean	76	313	0	Bb 0x015048
+0150E4	clean	392	306	0	Bb 0x0150E4
+015C7A	clean	82	17	0	Bb 0x015C7A
+015FD4	clean	84	46	0	Bb 0x015FD4
+016152	clean	187	46	0	Bb 0x016152
+0163C6	clean	236	25	0	Bb 0x0163C6
+016510	clean	214	3	0	Bb 0x016510
+016ADE	clean	290	306	0	Bb 0x016ADE
+01754C	clean	5047	1	0	Bb 0x01754C
+017578	clean	5479	1	0	Bb 0x017578
+0175AC	clean	30	1	0	Bb 0x0175AC
+017A6E	clean	991	44	0	Bb 0x017A6E
+017AF8	dirty	405	303	6	Bb 0x017AF8
+017B9C	clean	1309	303	0	Bb 0x017B9C
+017D70	clean	250	303	0	Bb 0x017D70
+017E48	clean	1651	303	0	Bb 0x017E48
+0180BC	clean	831	302	0	Bb 0x0180BC
+0180DE	clean	1637	303	0	Bb 0x0180DE
+018158	clean	5712	1	0	Bb 0x018158
+018370	clean	227	302	0	Bb 0x018370
+018CC8	clean	154	3	0	Bb 0x018CC8
+018D64	clean	117	76	0	Bb 0x018D64
+018DF6	clean	209	1	0	Bb 0x018DF6
+018EB0	clean	141	37	0	Bb 0x018EB0
+018F20	clean	51	16	0	Bb 0x018F20
+019414	clean	816	303	0	Bb 0x019414
+019772	clean	47	303	0	Bb 0x019772
+01B308	clean	125	57	0	Bb 0x01B308
+01B34E	clean	155	299	0	Bb 0x01B34E
+01B48C	clean	124	366	0	Bb 0x01B48C
+01B6E0	clean	2159	100	0	Bb 0x01B6E0
+01BA24	dirty	620	303	5	Bb 0x01BA24
+01BA64	clean	406	8	0	Bb 0x01BA64
+01BACE	clean	25	300	0	Bb 0x01BACE
+01BC5A	clean	330	1	0	Bb 0x01BC5A
+01BE54	clean	297	19	0	Bb 0x01BE54
+01C132	clean	796	1	0	Bb 0x01C132
+01D31A	clean	33	305	0	Bb 0x01D31A
+01D332	clean	144	303	0	Bb 0x01D332
+01D3EE	clean	36	303	0	Bb 0x01D3EE
+01D484	clean	49	303	0	Bb 0x01D484
+042ABE	clean	2705	303	0	Bb 0x042ABE
+042E02	clean	1174	301	0	Bb 0x042E02
+0431AE	clean	181	282	0	Bb 0x0431AE
+04322E	clean	801	184	0	Bb 0x04322E
+0446A6	clean	1081	303	0	Bb 0x0446A6
+044AF2	clean	511	302	0	Bb 0x044AF2
+04534A	clean	1361	303	0	Bb 0x04534A
+04567E	clean	42	302	0	Bb 0x04567E
+0456D4	clean	81	302	0	Bb 0x0456D4
+045754	clean	905	303	0	Bb 0x045754
+0457F4	clean	81	303	0	Bb 0x0457F4
+0458AE	clean	161	303	0	Bb 0x0458AE
+045A14	clean	86	303	0	Bb 0x045A14
+045A9C	clean	54	303	0	Bb 0x045A9C
+045B26	clean	70	303	0	Bb 0x045B26
+045D1E	clean	23	303	0	Bb 0x045D1E
+045D5E	clean	10	303	0	Bb 0x045D5E
+045D60	clean	106	303	0	Bb 0x045D60
+045E14	clean	25	303	0	Bb 0x045E14
+045E74	clean	344	303	0	Bb 0x045E74
+046228	clean	10	321	0	Bb 0x046228
+0462F6	clean	240	303	0	Bb 0x0462F6
+046590	clean	341	135	0	Bb 0x046590
+0466BE	clean	49	303	0	Bb 0x0466BE
+046798	clean	23	303	0	Bb 0x046798
+0467E0	clean	117	303	0	Bb 0x0467E0
+046866	clean	117	303	0	Bb 0x046866
+0468EE	clean	117	303	0	Bb 0x0468EE
+0469A4	clean	23	303	0	Bb 0x0469A4
+0469E6	clean	42	303	0	Bb 0x0469E6
+049B0A	clean	19	303	0	Bb 0x049B0A
+0A3C7C	clean	96	22	0	Bb 0x0A3C7C
+0A41E0	clean	303	112	0	Bb 0x0A41E0
+0A4212	clean	54	88	0	Bb 0x0A4212
+0A42A4	clean	40	32	0	Bb 0x0A42A4
+0A4810	clean	113	303	0	Bb 0x0A4810
+0A7760	clean	162	303	0	Bb 0x0A7760
+0A98E8	clean	105	302	0	Bb 0x0A98E8
+0A9B02	clean	63	1	0	Bb 0x0A9B02
+0AB9D8	clean	2331	302	0	Bb 0x0AB9D8
+0ABC8C	clean	79	1	0	Bb 0x0ABC8C
+0ABE70	clean	303	1	0	Bb 0x0ABE70
+0AC678	clean	41	117	0	Bb 0x0AC678
+0AC814	clean	40	301	0	Bb 0x0AC814
+0ACB0E	clean	198	8	0	Bb 0x0ACB0E
+0AFC24	clean	442	1	0	Bb 0x0AFC24
+0B2E60	clean	303	302	0	Bb 0x0B2E60
+0BD71C	clean	577	191	0	Bb 0x0BD71C
+0C101A	clean	420	294	0	Bb 0x0C101A
+0C10DE	clean	118	82	0	Bb 0x0C10DE
+0C9380	clean	1050	303	0	Bb 0x0C9380
+0C9392	clean	465	302	0	Bb 0x0C9392
+0C94C4	clean	522	1	0	Bb 0x0C94C4
+0C960C	clean	247	302	0	Bb 0x0C960C
+0D1D7A	clean	112	302	0	Bb 0x0D1D7A
+0D1ECC	clean	4493	1	0	Bb 0x0D1ECC
+0E907E	clean	215740	1	0	Bb 0x0E907E
+0E90A6	clean	5330	1	0	Bb 0x0E90A6
+0E90B6	clean	809	1	0	Bb 0x0E90B6
+0E90E6	clean	74058	1	0	Bb 0x0E90E6
+0E9170	clean	885104	1	0	Bb 0x0E9170
+0E9198	clean	105	1	0	Bb 0x0E9198
+0E91EC	clean	74056	1	0	Bb 0x0E91EC
+0E9214	clean	131133	1	0	Bb 0x0E9214
+0E921C	clean	462104	1	0	Bb 0x0E921C
+0E95A8	clean	975	305	0	Bb 0x0E95A8
+0E9704	clean	440	3	0	Bb 0x0E9704
+0E9716	clean	468	333	0	Bb 0x0E9716
+0E9740	clean	29	1	0	Bb 0x0E9740
+0E974C	clean	40	311	0	Bb 0x0E974C
+0E9812	clean	314	4	0	Bb 0x0E9812
+0E9A48	clean	934	305	0	Bb 0x0E9A48
+0E9AEC	clean	232	4991	0	Bb 0x0E9AEC
+0E9B1E	clean	40	301	0	Bb 0x0E9B1E
+0E9B56	clean	19	1	0	Bb 0x0E9B56
+0E9B60	clean	44	1	0	Bb 0x0E9B60
+0E9B74	clean	44	1	0	Bb 0x0E9B74
+0ECBA2	dirty	711121	1	1	Bb 0x0ECBA2
+0ECBE4	clean	217	1	0	Bb 0x0ECBE4
+0ECF26	clean	91	1	0	Bb 0x0ECF26
+0ECF58	clean	821	303	0	Bb 0x0ECF58
+0ED248	clean	50	302	0	Bb 0x0ED248
+0ED406	clean	72	306	0	Bb 0x0ED406
+0ED4D6	clean	28	305	0	Bb 0x0ED4D6
+0ED54C	clean	32	302	0	Bb 0x0ED54C
+0ED628	clean	89	302	0	Bb 0x0ED628
+0ED6AA	clean	19	1	0	Bb 0x0ED6AA
+0ED740	clean	312	305	0	Bb 0x0ED740
+0ED754	clean	2921	305	0	Bb 0x0ED754
+0ED7EA	clean	183	303	0	Bb 0x0ED7EA
+0ED81E	clean	183	304	0	Bb 0x0ED81E
+0ED85C	clean	148	302	0	Bb 0x0ED85C
+0ED8DA	clean	1431	304	0	Bb 0x0ED8DA
+0ED8F6	clean	1942	303	0	Bb 0x0ED8F6
+0ED962	clean	589967	4	0	Bb 0x0ED962
+0EDC4A	clean	1340	303	0	Bb 0x0EDC4A
+0EDC68	clean	305	313	0	Bb 0x0EDC68
+0EDD46	clean	41	302	0	Bb 0x0EDD46
+0EE180	clean	116	11	0	Bb 0x0EE180
+0EE478	clean	3231	4	0	Bb 0x0EE478
+0EE84E	clean	40	4	0	Bb 0x0EE84E
+0EEA46	clean	10917	2	0	Bb 0x0EEA46
+0EEC44	clean	8209	304	0	Bb 0x0EEC44
+0EECCC	clean	8549	303	0	Bb 0x0EECCC
+0EEF92	clean	1877	317	0	Bb 0x0EEF92
+0EF10A	clean	58	303	0	Bb 0x0EF10A
+0EF12A	clean	174	303	0	Bb 0x0EF12A
+0EF230	clean	32	302	0	Bb 0x0EF230
+0F42E6	clean	719	9	0	Bb 0x0F42E6
+0F44B6	clean	375	4	0	Bb 0x0F44B6
+0F4624	clean	75	1	0	Bb 0x0F4624
+0F4EA2	clean	3028	1	0	Bb 0x0F4EA2
+0F4EF6	clean	34	304	0	Bb 0x0F4EF6

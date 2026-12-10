@@ -13,21 +13,27 @@ Taito F3, 1994), built on the C decompilation produced by
 > `bublbob2.zip` (from your own board or a legally obtained dump). The recompiled routines are derived from that game's
 > program; do not redistribute them or the ROM. The program prints this notice at start-up.
 
-> **Status: 0.0.1 — first release.** The game's own code, decompiled to C, runs natively on the host, with a 68020
-> interpreter (Musashi) underneath as a safety net for everything not recompiled or not verified. No ROM was available in
-> the environment where 0.0.1 was built, so **end-to-end play has not been verified here** — see
-> [Verification status](#verification-status), which states exactly what was and was not tested.
+> **Status: 0.0.1 — first release, plus the end-to-end verification it was missing.** The game's own code, decompiled
+> to C, runs natively on the host, with a 68020 interpreter (Musashi) underneath as a safety net for everything not
+> recompiled or not verified. 0.0.1 shipped without a ROM, so it could not be run end to end; it has since been booted,
+> played and compared frame by frame against MAME, which exposed and fixed two integration bugs (see
+> [Verification status](#verification-status)). Those fixes are on `main` and ship in 0.0.2.
 
 ## What works in 0.0.1
 
 - **Recompiled game code.** Taitof3Decomp translates 1935 Bubble Bobble II routines to C with a register-level ABI
-  (`int Bb_XXXXXX(const f3mem_t *m, f3regs_t *r)`). The host replaces an interpreter call with the matching native routine
-  for **633 of them**: only addresses the ROM provably reaches *by call* (a return address on the stack is what those
-  translations expect), taken from the executed traces in the decompilation and from call sites inside other verified
-  translations. Anything else runs in the interpreter. A native call that reaches a path its translation does not cover
-  returns `-1`, its RAM writes are rolled back, and the interpreter runs the routine instead.
-  `--interpreter` runs everything interpreted; `--native-verify` diffs every native call against the interpreter;
-  `--native-profile` / `--native-profile-out` narrow the set to routines verified clean.
+  (`int Bb_XXXXXX(const f3mem_t *m, f3regs_t *r)`). The host can replace an interpreter call with the matching native
+  routine for **633 of them**: only addresses the ROM provably reaches *by call* (a return address on the stack is what
+  those translations expect), taken from the executed traces in the decompilation and from call sites inside other
+  verified translations. Anything else runs in the interpreter. A native call that reaches a path its translation does
+  not cover returns `-1`, its RAM writes are rolled back, and the interpreter runs the routine instead.
+  A native call must also know what it costs: `native_profile.tsv` records, per routine, whether it came out bit-exact
+  against the interpreter and how many cycles it took, and **only routines with a measured cost are dispatched** —
+  one without it would consume no emulated time and the game's VBlank handshake would drift until it stalled.
+  The profile that ships covers **173 routines** (169 clean) measured over power-on and the attract demo; the rest stay
+  interpreted until a longer `--native-verify` run measures them. `--interpreter` runs everything interpreted;
+  `--native-verify` diffs every native call against the interpreter; `--native-profile` /
+  `--native-profile-out` record and reuse the clean set.
 - **Main CPU (fallback).** Musashi 68EC020 interpreter with the F3 memory map, IRQ2/IRQ3 timing (IRQ2 at vblank, IRQ3
   10 000 cycles later), the 93C46 EEPROM (MAME-compatible `eeprom.nv`) and the watchdog reset the game relies on.
 - **Video.** C port of MAME's Taito F3 renderer (four playfields, text, pivot, sprites, line RAM effects, alpha blending,
@@ -110,7 +116,8 @@ native table: 633 dispatchable routines (evidenced call entries) of 1935 transla
 
 ## Verification status
 
-Everything below was run in this environment (x86-64, GCC 16.2, no game ROM present).
+Everything below was run in this environment (x86-64, GCC 16.2). The 0.0.1 build had no game ROM; a `bublbob2.zip`
+(Ver 2.6O, CRCs verified against MAME's `bublbob2`) was then supplied and the port was run end to end.
 
 | Check | Command | Result |
 |---|---|---|
@@ -120,15 +127,34 @@ Everything below was run in this environment (x86-64, GCC 16.2, no game ROM pres
 | Native table generation against Taitof3Decomp | `python3 tools/gen_native_table.py …` | 633 entries, 1 ambiguous address excluded |
 | Bezel composition with the supplied art | `--bezel-preview` | renders (see `assets/`) |
 | Full build, all targets, `-Wall -Wextra` | `cmake --build build` | no warnings |
+| Boot + play, 0.0.1 as shipped | `--headless 900 out.ppm` | **failed**: the game booted and then froze, reloading from a watchdog reset |
+| Boot + play, interpreter | `--interpreter --headless 900 out.ppm` | plays: Taito screen, attract demo, correct video |
+| Frame against MAME (`tools/mame/dump_video.lua`, `tools/video_cmp.py`) | interpreter frame 600 vs `mame bublbob2` frame 600 | **97.9 % of pixels identical**; every difference is a 1-pixel edge on the bubble circles (playfield fixed-point sampling), 1 522 of 71 680 pixels |
+| Video RAM against MAME at frame 600 | `f3run` dump vs MAME dump | palette, playfield, text, character, pivot identical; sprite RAM 18 bytes and line RAM 448 bytes apart (frame-phase) |
+| Native vs interpreter differential over a real run | `--native-verify --native-report --headless 3000` | 173 routines measured, 169 clean, 4 dirty (kept interpreted) |
+| Native play with the shipped profile | `--headless 3000 out.ppm` vs `--interpreter` | 97.1 % of pixels identical (a one-frame animation phase), no stalls, no unmapped accesses |
 
-**Not verified in 0.0.1, because no `bublbob2.zip` was available:**
+**Fixed by that run** (0.0.1 shipped without them):
 
-- Booting the game, playing it, and the behaviour of the 633 native routines against real code.
-- Pixel comparison against MAME (the tooling is included: `tools/mame/dump_video.lua`, `tools/video_cmp.py`).
-- Native-vs-interpreter differential over a real run (`--native-verify`), which is also what produces the profile that
-  narrows the native set.
+- `store_regs` discarded the interrupt mask a translated routine left in `SR`, so a routine that re-enables interrupts
+  (`andi.w #$f0ff,sr`) never did; the mask bits are now written back (the condition codes stay with the CPU, because
+  the translations do not always reproduce the final CCR).
+- The dispatcher always resumed at the return address on the stack. Bubble Bobble II's cooperative scheduler
+  (e.g. `0x0E95A8`) switches tasks: the translation restores another task's registers and sets `PC` itself. A routine
+  that moves `PC` now decides where execution continues, which is what unblocked the boot.
+- Native calls without a measured cycle cost no longer run natively. Charging zero cycles desynchronised the game from
+  its VBlank handshake and the watchdog reset it about every three seconds.
 
-To run those on your machine, with your own ROM:
+**Not verified:**
+
+- Sound by ear. The Taito EN board runs and produces samples (`--wav`), but nobody has compared the mix against MAME.
+- Handhelds (PortMaster build on real firmware) and the bezel/menu on a real display.
+- Routines the attract demo never reaches: they run in the interpreter until a longer verification run measures them.
+- What the three routines the verifier marked dirty besides `0x0ECBA2` (`0x00E824`, `0x017AF8`, `0x01BA24`) disagree
+  on. They stay in the interpreter. `0x0ECBA2` is a verifier artefact: the native and interpreted runs share EEPROM pin
+  state, which the verifier does not roll back.
+
+To repeat them on your machine, with your own ROM:
 
 ```sh
 # interpreter reference
@@ -136,12 +162,16 @@ To run those on your machine, with your own ROM:
 # recompiled code, diffing every call against the interpreter
 ./bubblesymphony bublbob2.zip --headless 1500 native.ppm --native-verify --native-report
 # then record a profile of the routines that came out clean and use it for normal play
-./bubblesymphony bublbob2.zip --headless 4000 out.ppm --native-profile-out build/native_profile.tsv
+./bubblesymphony bublbob2.zip --headless 4000 out.ppm --native-verify --native-profile-out build/native_profile.tsv
 ./bubblesymphony bublbob2.zip --native-profile build/native_profile.tsv
+# reference frame from MAME for the same scene
+BS_REF_DIR=/tmp/ref BS_FRAMES="600" mame bublbob2 -rompath . -video none -sound none \
+    -autoboot_script tools/mame/dump_video.lua -snapshot_directory /tmp/ref
+python3 tools/video_cmp.py /tmp/ref/f0600.png ours.ppm
 ```
 
 A profile keeps routine addresses, a clean/dirty verdict and an average cycle cost; it contains no ROM data, so it is
-safe to commit. Until one exists, the port uses the conservative call-entry set described above.
+safe to commit.
 
 ## Differences from ReplicantGaiden, and what is still missing
 

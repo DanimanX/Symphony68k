@@ -28,7 +28,9 @@ bublbob2.zip ──► romset.c (CRC32 match, MAME layout)
 ```
 
 The interpreter is always present. Native code is an optimisation: each hooked call either completes (and its result is
-committed) or returns `-1`, in which case its RAM writes are rolled back and the interpreter replays it. See
+committed) or returns `-1`, in which case its RAM writes are rolled back and the interpreter replays it. A call is only
+dispatched natively when the profile carries a measured cycle cost for that routine, and it resumes where the
+translation says (its own `RTS`, or another task for the cooperative scheduler). See
 [`NATIVE_TABLE.md`](NATIVE_TABLE.md).
 
 ## Phases
@@ -36,10 +38,10 @@ committed) or returns `-1`, in which case its RAM writes are rolled back and the
 | # | Work | Status |
 |---|---|---|
 | 1 | Machine layer retargeted to the `bublbob2` ROM set (sizes, CRCs, region layout) | **Done (0.0.1)** |
-| 2 | Video retargeted to `BUBSYMPH`: 320 × 224 from line 31, extend playfields, sprite lag 1 | **Done (0.0.1)**, synthetic tests pass |
+| 2 | Video retargeted to `BUBSYMPH`: 320 × 224 from line 31, extend playfields, sprite lag 1 | **Done (0.0.1)**, synthetic tests pass; frame-compared against MAME |
 | 3 | Host retargeted: inputs, telemetry, bezel from the supplied cabinet art, settings, menu | **Done (0.0.1)** |
 | 4 | Native dispatch with an evidenced call-entry set + journal rollback | **Done (0.0.1)**, 633 routines |
-| 5 | End-to-end run, MAME frame comparison, `--native-verify` profile | **Pending**: needs a `bublbob2.zip`, unavailable where 0.0.1 was built |
+| 5 | End-to-end run, MAME frame comparison, `--native-verify` profile | **Done**: boot + attract demo on a real `bublbob2.zip`, interpreter frame 97.9 % pixel-identical to MAME at frame 600 (differences are 1-pixel circle edges), profile of 173 routines measured (169 clean). Fixed: interrupt mask dropped on native return, scheduler context switches resumed at the caller's return address, unmeasured native calls charged zero cycles |
 | 6 | Work-RAM telemetry in the bezel (score, lives, round) | Planned for 0.0.2, after 5 confirms offsets |
 | 7 | Handheld validation (PortMaster build on real firmware) | Planned |
 
