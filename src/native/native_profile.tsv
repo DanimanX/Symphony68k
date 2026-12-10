@@ -1,0 +1,13 @@
+# Native verification profile for Bubble Bobble II.
+#
+# One line per routine: ADDR<TAB>STATUS<TAB>AVG_CYCLES<TAB>VERIFIED<TAB>MISMATCHES<TAB>NAME
+# STATUS "clean" means the translation was bit-exact against the interpreter for every sampled call;
+# "dirty" keeps the routine in the 68000 interpreter.
+#
+# This file ships EMPTY on purpose. It is produced by running
+#
+#     ./bubblesymphony bublbob2.zip --headless 4000 out.ppm --native-verify
+#     ./bubblesymphony bublbob2.zip --native-profile-out build/native_profile.tsv --headless 4000 out.ppm
+#
+# with your own ROM set, then committing the result (addresses and cycle counts only: no ROM data).
+# Until a profile exists, every routine runs in the interpreter; see docs/NATIVE_TABLE.md.
