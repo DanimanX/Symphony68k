@@ -19,9 +19,9 @@ Taito F3, 1994), built on the C decompilation produced by
 > against MAME, which exposed and fixed three integration bugs (see [Verification status](#verification-status)).
 
 <p align="center">
-  <img src="assets/symphony68k-demo.gif" alt="Symphony68k with the 16:9 cabinet bezel: player select for the four dragons, the game's intro card, Round A-1 Entrance Room gameplay at 4x internal resolution with live HD xBR upscaling, and the tabbed in-game menu (Video / Audio / Bezel / System) — with the live joystick, button, coin and start overlay plus the fps / scale / native status strip" width="768">
+  <img src="assets/symphony68k-demo.gif" alt="Symphony68k running inside the supplied cabinet artwork: the green dragon and Bubble Bobble II logo on the left panel, the blue dragon panel on the right, player select for the four dragons, the game's intro card, Round A-1 Entrance Room gameplay at 4x internal resolution with live HD xBR upscaling, and the tabbed in-game menu (Video / Audio / Bezel / System), with the status strip along the bottom" width="768">
 </p>
-<p align="center"><sub>Player select → intro card → Round A-1 (Entrance Room) at 4× internal resolution with live HD xBR → the tabbed in-game menu. The 16:9 bezel carries the live control overlay and a status strip that reports the render scale and whether the recompiled code is running.</sub></p>
+<p align="center"><sub>Player select → intro card → Round A-1 (Entrance Room) at 4× internal resolution with live HD xBR → the tabbed in-game menu, framed by the supplied cabinet art (green dragon panel left, blue dragon panel right) and a status strip that reports fps, render scale and whether the recompiled code is running.</sub></p>
 
 ## What works
 
@@ -51,7 +51,9 @@ Taito F3, 1994), built on the C decompilation produced by
   stretch aspect, nearest / bilinear filtering, and optional **real-time HD xBR** upscaling.
 - **16:9 cabinet bezel** built from the supplied cabinet artwork: the two side panels flank a maximised 4:3 aperture at
   any window size, with an optional live control overlay (joystick, four buttons, coin/start lamps) and a status strip
-  (fps, render scale, native/interpreter, frame counter). A procedural bubble panel stands in if the artwork is missing.
+  (fps, render scale, native/interpreter, frame counter). The art is looked up next to the executable as well as in the
+  working directory, so a shortcut or a launcher still finds it; a procedural bubble panel stands in only when the
+  artwork really is missing.
 - **Host.** SDL3 window, keyboard and gamepad (2 players), tabbed in-game menu (Video / Audio / Bezel / System),
   `settings.ini`. An SDL2 build (`-DBS_SDL2=ON`, PortMaster zip) for handhelds whose firmware has no SDL3 video driver.
 - **Headless mode** for testing: `--headless FRAMES out.ppm [SCALE] [--wav out.wav] [--press KEY:FROM-TO ...]`.

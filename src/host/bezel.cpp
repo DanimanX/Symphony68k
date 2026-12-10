@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 static constexpr float kPi = 3.14159265358979323846f;
 
@@ -171,15 +172,34 @@ static void draw_text_scaled(SDL_Renderer* ren, float x, float y, float scale,
 
 } // namespace
 
+// The executable's directory. SDL3 caches SDL_GetBasePath and keeps ownership (do not free it); SDL2 allocates a
+// string per call (free it).
+static std::vector<std::string> base_dirs() {
+    std::vector<std::string> dirs;
+#ifndef BS_SDL2
+    if (const char* base = SDL_GetBasePath()) dirs.emplace_back(base);
+#else
+    if (char* base = SDL_GetBasePath()) { dirs.emplace_back(base); SDL_free(base); }
+#endif
+    return dirs;
+}
+
 // Loads a cabinet side panel (232x720) and fits it into the chassis panel (189x720).
 // The panel is narrower than the art, so the art is scaled to the panel width and the
 // short top/bottom remainder is filled by extending the art's edge rows: nothing is
 // cropped and the panel has no letterbox bars.
 static SDL_Texture* load_panel_texture(SDL_Renderer* ren, const char* file, int w, int h) {
-    const char* prefixes[] = {"", "assets/", "../assets/", "../../assets/"};
-    for (const char* p : prefixes) {
-        char path[512];
-        std::snprintf(path, sizeof path, "%s%s", p, file);
+    /* The working directory first (so a run from the project root finds it), then the executable's own
+       directory: a shortcut, a desktop launcher or a file manager starts the game from somewhere else, and
+       the art used to be silently replaced by the procedural fallback in that case. */
+    std::vector<std::string> prefixes = {"", "assets/", "../assets/", "../../assets/"};
+    for (const std::string& dir : base_dirs()) {
+        prefixes.push_back(dir);
+        prefixes.push_back(dir + "assets/");
+    }
+    for (const std::string& p : prefixes) {
+        char path[1200];
+        std::snprintf(path, sizeof path, "%s%s", p.c_str(), file);
         FILE* f = std::fopen(path, "rb");
         if (!f) continue;
         std::fclose(f);
