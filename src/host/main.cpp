@@ -391,6 +391,16 @@ int main(int argc, char** argv) {
     MenuUI menu_ui;
     bool menu = false;
     bool running = true, paused = false;
+    /* Dev aid for README/demo media: BS_CAPTURE_DIR=<dir> writes every presented frame as a BMP, so the full 16:9
+       output (bezel, overlay, menu) can become a GIF without a compositor resizing the window under it.
+       BS_CAPTURE_SKIP / BS_CAPTURE_EVERY thin the sequence out; BS_MENU_AT opens the menu at that frame. */
+    const char* cap_dir = std::getenv("BS_CAPTURE_DIR");
+    long cap_n = 0, cap_skip = 0, cap_every = 1, cap_menu_at = -1;
+    if (cap_dir) {
+        if (const char* v = std::getenv("BS_CAPTURE_SKIP")) cap_skip = std::atol(v);
+        if (const char* v = std::getenv("BS_CAPTURE_EVERY")) cap_every = std::max(1L, std::atol(v));
+        if (const char* v = std::getenv("BS_MENU_AT")) cap_menu_at = std::atol(v);
+    }
     const double frame_ns = 1e9 / 58.94;
     double fps = 0; Uint64 fps_t = SDL_GetTicksNS();
     int notice_frames = 480;
@@ -751,6 +761,18 @@ int main(int argc, char** argv) {
         }
         if (menu) {
             menu_ui.render(ren, ow, oh, st, BS_VERSION);
+        }
+        if (cap_dir) {
+            if (cap_n == cap_menu_at) { menu = true; menu_ui.open(); }
+            if (cap_n >= cap_skip && (cap_n - cap_skip) % cap_every == 0) {
+                if (SDL_Surface* sf = SDL_RenderReadPixels(ren, nullptr)) {
+                    char path[1024];
+                    std::snprintf(path, sizeof path, "%s/f%05ld.bmp", cap_dir, cap_n);
+                    SDL_SaveBMP(sf, path);
+                    SDL_DestroySurface(sf);
+                }
+            }
+            cap_n++;
         }
         if (const char* shot = std::getenv("BS_MENU_SHOT")) {   // dev aid: open the menu, save a BMP of the output, quit
             static int shot_frames = 0;

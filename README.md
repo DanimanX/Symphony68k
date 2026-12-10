@@ -18,6 +18,11 @@ Taito F3, 1994), built on the C decompilation produced by
 > without a ROM and could not be run end to end; this build has been booted, played and compared frame by frame
 > against MAME, which exposed and fixed three integration bugs (see [Verification status](#verification-status)).
 
+<p align="center">
+  <img src="assets/symphony68k-demo.gif" alt="Symphony68k with the 16:9 cabinet bezel: player select for the four dragons, the game's intro card, Round A-1 Entrance Room gameplay at 4x internal resolution with live HD xBR upscaling, and the tabbed in-game menu (Video / Audio / Bezel / System) — with the live joystick, button, coin and start overlay plus the fps / scale / native status strip" width="768">
+</p>
+<p align="center"><sub>Player select → intro card → Round A-1 (Entrance Room) at 4× internal resolution with live HD xBR → the tabbed in-game menu. The 16:9 bezel carries the live control overlay and a status strip that reports the render scale and whether the recompiled code is running.</sub></p>
+
 ## What works
 
 - **Recompiled game code.** Taitof3Decomp translates 1935 Bubble Bobble II routines to C with a register-level ABI
@@ -50,6 +55,9 @@ Taito F3, 1994), built on the C decompilation produced by
 - **Host.** SDL3 window, keyboard and gamepad (2 players), tabbed in-game menu (Video / Audio / Bezel / System),
   `settings.ini`. An SDL2 build (`-DBS_SDL2=ON`, PortMaster zip) for handhelds whose firmware has no SDL3 video driver.
 - **Headless mode** for testing: `--headless FRAMES out.ppm [SCALE] [--wav out.wav] [--press KEY:FROM-TO ...]`.
+  The demo GIF above was recorded with the matching dev aid, `BS_CAPTURE_DIR=<dir>` (every presented frame as a BMP,
+  `BS_CAPTURE_SKIP` / `BS_CAPTURE_EVERY` to thin it, `BS_MENU_AT` to open the menu), which captures the full 16:9
+  output without a window compositor resizing it.
 
 <p align="center">
   <img src="assets/symphony68k-cabinet.jpg" alt="Bubble Bobble II cabinet artwork used for the 16:9 bezel side panels (green dragon panel left, blue dragon panel right)" width="100%">

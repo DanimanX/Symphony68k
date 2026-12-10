@@ -114,7 +114,7 @@ void MenuUI::render(SDL_Renderer* ren, int ow, int oh, const Settings& st, const
 
     // Title
     char title[64];
-    std::snprintf(title, sizeof title, "BUBBLE SYMPHONY RECOMP %s", version ? version : "");
+    std::snprintf(title, sizeof title, "SYMPHONY68K %s", version ? version : "");
     SDL_SetRenderDrawColor(ren, 225, 245, 255, 255);
     centered(py + 9.0f, title);
 
