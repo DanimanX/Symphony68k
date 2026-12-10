@@ -13,7 +13,7 @@ Taito F3, 1994), built on the C decompilation produced by
 > `bublbob2.zip` (from your own board or a legally obtained dump). The recompiled routines are derived from that game's
 > program; do not redistribute them or the ROM. The program prints this notice at start-up.
 
-> **Status: 0.0.2 — first verified build.** The game's own code, decompiled to C, runs on the host with a 68020
+> **Status: 0.0.3 — verified build & redesigned arcade bezels.** The game's own code, decompiled to C, runs on the host with a 68020
 > interpreter (Musashi) underneath as a safety net for everything not recompiled or not verified. 0.0.1 shipped
 > without a ROM and could not be run end to end; this build has been booted, played and compared frame by frame
 > against MAME, which exposed and fixed three integration bugs (see [Verification status](#verification-status)).
@@ -67,7 +67,7 @@ Taito F3, 1994), built on the C decompilation produced by
   <img src="assets/symphony68k-cabinet.jpg" alt="Bubble Bobble II cabinet artwork used for the 16:9 bezel side panels (green dragon panel left, blue dragon panel right)" width="100%">
 </p>
 <p align="center"><sub>The supplied cabinet artwork, cut into the two bezel panels: <code>assets/bezel-left.bmp</code> and
-<code>assets/bezel-right.bmp</code> (232 × 720 each), fitted to the window's side panels at run time and extended top/bottom with their own edge rows.</sub></p>
+<code>assets/bezel-right.bmp</code> (232 × 720 each), composed onto a dark carbon-fiber cabinet chassis with 3D metallic CRT bezel molding and neon dragon trim.</sub></p>
 
 ## Running
 

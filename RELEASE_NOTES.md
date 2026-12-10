@@ -1,14 +1,16 @@
-## Unreleased — full-screen bezel and in-game readout
+## Symphony68k 0.0.3 — redesigned arcade bezels, live controls & HUD
 
-- The cabinet bezel now uses the whole window: the 4:3 aperture takes the full height (the art reaches the screen
-  corners) and the side panels cover everything the aperture leaves over. The art is fitted by width and the short
-  top/bottom remainder is filled with the art's own edge rows, so the dragons and the Bubble Bobble II logo are not
-  cropped.
-- The right panel shows the in-game readout read from work RAM: score, high score, lives and round, verified against
-  the game's own HUD on a scored run. The left panel carries the live control overlay (joystick directions, buttons,
-  START/COIN) plus a line naming everything held right now, taken from what the machine is actually receiving.
-- The art is now fitted once per window size instead of per frame, and the backdrop is a fill instead of a scaled
-  texture: the software-renderer path went from ~27 ms to ~7 ms per present, and the demo capture keeps 59 fps.
+- **Redesigned 16:9 cabinet bezel composition**:
+  - The 4:3 aperture takes the full window height and the two side panels fill every remaining pixel.
+  - Eliminated top/bottom edge-row stretching: when the top HUD modules are enabled, `assets/bezel-left.bmp` and `assets/bezel-right.bmp` are positioned cleanly underneath them with smooth feathered edges over a dark carbon-fiber cabinet chassis, keeping 100% of both artworks (TAITO badge, Bub & Bob, Bubble Bobble II logo, INSERT COIN plate) unobstructed.
+  - Added a baked 3D metallic CRT bezel molding along the inner aperture edge with emerald-green (Bub) and sky-blue (Bob) neon accent trim, soft ambient glow, subtle inner CRT recess shadow, and gently rounded CRT corners.
+  - Fixed missing `SDL_BLENDMODE_BLEND` in the bezel renderer so translucent HUD plates, halos, and scanlines blend properly; cached the procedural bubble fallback texture instead of recreating it every frame.
+- **Redesigned `P1 CONTROLS` & `ARCADE HUD` modules**:
+  - Left panel: tactile 3D glossy arcade ball-top joystick with directional chevrons, four classic Japanese arcade colored pushbuttons (`Z`/`X`/`C`/`V`), and illuminated `START` / `COIN` service buttons.
+  - Right panel: work-RAM `1UP` and `HIGH` scores in recessed LED troughs, visual glowing `LIVES` orbs, arcade-gold `ROUND` badge (`A-1`, etc.), and a compact `FPS` / scale / `HD` / `NATIVE` telemetry footer.
+- **Performance & media**:
+  - Side panels (chassis, fitted artwork, and 3D CRT bevels) are baked once per window size and HUD state (~5–7 ms present on the software renderer, holding ~59 fps).
+  - Updated `assets/symphony68k-demo.gif` showing the new bezels, live controls, and real-time HUD in Round A-1.
 
 ## Symphony68k 0.0.2 — first verified build
 
