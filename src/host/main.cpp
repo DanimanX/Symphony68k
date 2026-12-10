@@ -467,6 +467,11 @@ int main(int argc, char** argv) {
     // Emulation runs on its own thread, paced by the wall clock (58.94 Hz), so a vsync-blocked present() on the main thread
     // can never stall it. The main thread owns SDL events/input/presentation; they meet through the atomics below, the
     // audio device (thread-safe) and AsyncRender (mutex). `M` and the sprite history belong to the emulation thread.
+    /* Dev aid for locating game state: BS_WRAM_DUMP=<prefix> writes <prefix>_<frame>.bin (the 0x20000-byte work
+       RAM) every BS_WRAM_EVERY frames. Used to find score/lives/round offsets against known on-screen values. */
+    const char* wram_dump = std::getenv("BS_WRAM_DUMP");
+    long wram_every = 60;
+    if (const char* v = std::getenv("BS_WRAM_EVERY")) wram_every = std::max(1L, std::atol(v));
     std::atomic<uint32_t> in_a{0xFFFFFFFFu};          // in0 | in1 << 16 (active low), already masked while the menu is open
     std::atomic<int> coin_a{0xFE}, vol_a{st.volume}, boost_a{st.boost_db}, scale_a{st.render_scale}, ring_a{0}, fps_frames_a{0};
     std::atomic<bool> emu_idle{false}, emu_quit{false}, resubmit_a{true}, remaster_a{st.audio_remaster}, hd_a{st.hd_textures};
@@ -525,6 +530,13 @@ int main(int argc, char** argv) {
                 }
                 f3_run_frame(&M); SH.push(M.spr); ran = true; fps_frames_a.fetch_add(1);
                 tel_emu.frame = M.frame;
+                tel_emu.update_game_state(M.wram);
+                tel_emu.update_inputs(M.in0, M.in1, M.coin_pins);   // what the machine is actually receiving
+                if (wram_dump && wram_every > 0 && M.frame % (unsigned long long)wram_every == 0) {
+                    char wp[1024];
+                    std::snprintf(wp, sizeof wp, "%s_%llu.bin", wram_dump, (unsigned long long)M.frame);
+                    if (FILE* wf = std::fopen(wp, "wb")) { std::fwrite(M.wram, 1, sizeof M.wram, wf); std::fclose(wf); }
+                }
 #ifdef BS_NATIVE
                 { f3_native_stats_t ns; f3_native_stats(&ns);
                   tel_emu.native_active = ns.hooked > 0 && ns.calls > 0;
@@ -729,7 +741,6 @@ int main(int argc, char** argv) {
         {
             GameTelemetry tel_ui;
             { std::lock_guard<std::mutex> tl(tel_mu); tel_ui = tel_shared; }
-            tel_ui.update_inputs(in0, in1, coin_live);
             tel_ui.fps = (float)fps;
             tel_ui.render_scale = st.render_scale;
             tel_ui.hd_textures = st.hd_textures;

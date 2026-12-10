@@ -19,9 +19,9 @@ Taito F3, 1994), built on the C decompilation produced by
 > against MAME, which exposed and fixed three integration bugs (see [Verification status](#verification-status)).
 
 <p align="center">
-  <img src="assets/symphony68k-demo.gif" alt="Symphony68k running inside the supplied cabinet artwork: the green dragon and Bubble Bobble II logo on the left panel, the blue dragon panel on the right, player select for the four dragons, the game's intro card, Round A-1 Entrance Room gameplay at 4x internal resolution with live HD xBR upscaling, and the tabbed in-game menu (Video / Audio / Bezel / System), with the status strip along the bottom" width="768">
+  <img src="assets/symphony68k-demo.gif" alt="Symphony68k filling the whole screen with the supplied cabinet artwork: the green dragon and Bubble Bobble II logo on the left panel with the live P1 control overlay (joystick, Z/X/C/V buttons, START and COIN lamps), the blue dragon panel on the right with the score, high score, lives and round readout, and the game running between them at 4x internal resolution with live HD xBR, from player select and the intro card through Round A-1 Entrance Room to the tabbed in-game menu" width="768">
 </p>
-<p align="center"><sub>Player select → intro card → Round A-1 (Entrance Room) at 4× internal resolution with live HD xBR → the tabbed in-game menu, framed by the supplied cabinet art (green dragon panel left, blue dragon panel right) and a status strip that reports fps, render scale and whether the recompiled code is running.</sub></p>
+<p align="center"><sub>Player select → intro card → Round A-1 (Entrance Room) at 4× internal resolution with live HD xBR → the tabbed in-game menu. The supplied cabinet art fills the screen: the left panel carries the live control overlay (with everything currently held), the right panel the score, high score, lives and round, read from the game's work RAM.</sub></p>
 
 ## What works
 
@@ -49,11 +49,13 @@ Taito F3, 1994), built on the C decompilation produced by
   0 to +24 dB in the menu, `boost_db` in `settings.ini`) with a soft limiter.
 - **Internal resolution** 1×–4× the native 320 × 224 (geometry is re-rasterised, not just upscaled), 4:3 / integer /
   stretch aspect, nearest / bilinear filtering, and optional **real-time HD xBR** upscaling.
-- **16:9 cabinet bezel** built from the supplied cabinet artwork: the two side panels flank a maximised 4:3 aperture at
-  any window size, with an optional live control overlay (joystick, four buttons, coin/start lamps) and a status strip
-  (fps, render scale, native/interpreter, frame counter). The art is looked up next to the executable as well as in the
-  working directory, so a shortcut or a launcher still finds it; a procedural bubble panel stands in only when the
-  artwork really is missing.
+- **Full-screen cabinet bezel** built from the supplied artwork: the 4:3 aperture takes the whole window height, so the
+  art reaches the screen corners and the two side panels take every pixel the aperture leaves over. The left panel
+  carries the live control overlay (toggleable) (joystick with the four directions lit, the four buttons, START/COIN lamps,
+  and a line naming everything held), the right panel the in-game readout: **score, high score, lives and round**
+  (read from work RAM, formatted like the arcade HUD) plus fps, render scale and native/interpreter. The art is looked
+  up next to the executable as well as in the working directory, so a shortcut or a launcher still finds it; a
+  procedural bubble panel stands in only when the artwork really is missing.
 - **Host.** SDL3 window, keyboard and gamepad (2 players), tabbed in-game menu (Video / Audio / Bezel / System),
   `settings.ini`. An SDL2 build (`-DBS_SDL2=ON`, PortMaster zip) for handhelds whose firmware has no SDL3 video driver.
 - **Headless mode** for testing: `--headless FRAMES out.ppm [SCALE] [--wav out.wav] [--press KEY:FROM-TO ...]`.
@@ -65,7 +67,7 @@ Taito F3, 1994), built on the C decompilation produced by
   <img src="assets/symphony68k-cabinet.jpg" alt="Bubble Bobble II cabinet artwork used for the 16:9 bezel side panels (green dragon panel left, blue dragon panel right)" width="100%">
 </p>
 <p align="center"><sub>The supplied cabinet artwork, cut into the two bezel panels: <code>assets/bezel-left.bmp</code> and
-<code>assets/bezel-right.bmp</code> (232 × 720 each), fitted to the chassis panels at run time.</sub></p>
+<code>assets/bezel-right.bmp</code> (232 × 720 each), fitted to the window's side panels at run time and extended top/bottom with their own edge rows.</sub></p>
 
 ## Running
 
@@ -142,6 +144,7 @@ Everything below was run in this environment (x86-64, GCC 16.2). The 0.0.1 build
 | Video RAM against MAME at frame 600 | `f3run` dump vs MAME dump | palette, playfield, text, character, pivot identical; sprite RAM 18 bytes and line RAM 448 bytes apart (frame-phase) |
 | Native vs interpreter differential over a real run | `--native-verify --native-report --headless 3000` | 173 routines measured, 169 clean, 4 dirty (kept interpreted) |
 | Native play with the shipped profile | `--headless 3000 out.ppm` vs `--interpreter` | 97.1 % of pixels identical (a one-frame animation phase), no stalls, no unmapped accesses |
+| Bezel HUD against the game's own HUD | 60 s scripted run, screenshots at score 0 / 4690 and one life lost | score, high score (30000, the ROM's default), lives and "ROUND A-1" match the values the game draws, frame by frame |
 
 **Fixed by that run** (0.0.1 shipped without them):
 
@@ -188,10 +191,8 @@ The port reuses ReplicantGaiden's machine layer, video renderer, sound board, au
 menu, settings, SDL2/SDL3 compatibility layer and PortMaster packaging. What did **not** carry over, because it is
 Darius Gaiden content or needs work against a running ROM:
 
-- The Darius-specific bezel HUD (zone minimap, boss portraits, shield/bomb gauges) is replaced by a host status strip;
-  it read Darius Gaiden work RAM offsets that mean nothing in Bubble Bobble II.
-- Game-state telemetry (score, lives, round) from work RAM: scheduled for 0.0.2, when offsets can be confirmed on a
-  running ROM. The decompilation's object layout is documented, but the port will not show guessed numbers.
+- The Darius-specific bezel HUD (zone minimap, boss portraits, shield/bomb gauges) is replaced by the Symphony68k
+  readout (score, high score, lives, round, live controls); the Darius offsets mean nothing in Bubble Bobble II.
 - The analog dials the F3 driver exposes for players 1 and 2 are left idle; only the 8-way stick and four buttons are
   mapped.
 

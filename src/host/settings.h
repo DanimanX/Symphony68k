@@ -17,7 +17,7 @@ struct Settings {
     bool audio_remaster = true; // false = Original, true = Studio Remaster DSP
     bool hd_textures = false;   // false = Original pixels, true = Real-time HD xBR upscaling
     bool bezel = true;          // 16:9 cabinet bezel with the artwork side panels
-    bool bezel_controls = false; // live joystick & button overlay on the left panel
+    bool bezel_controls = true;  // live joystick & button overlay on the left panel (holds, START/COIN lamps)
     bool bezel_status = true;   // fps / scale / native-call status strip on the right panel
     int scanlines = 0;          // 0 = Off, 1 = Subtle, 2 = Strong
     std::string renderer = "auto";   // auto | vulkan | opengles2 | opengl | gpu | software (comma list = preference order)

@@ -1,3 +1,15 @@
+## Unreleased — full-screen bezel and in-game readout
+
+- The cabinet bezel now uses the whole window: the 4:3 aperture takes the full height (the art reaches the screen
+  corners) and the side panels cover everything the aperture leaves over. The art is fitted by width and the short
+  top/bottom remainder is filled with the art's own edge rows, so the dragons and the Bubble Bobble II logo are not
+  cropped.
+- The right panel shows the in-game readout read from work RAM: score, high score, lives and round, verified against
+  the game's own HUD on a scored run. The left panel carries the live control overlay (joystick directions, buttons,
+  START/COIN) plus a line naming everything held right now, taken from what the machine is actually receiving.
+- The art is now fitted once per window size instead of per frame, and the backdrop is a fill instead of a scaled
+  texture: the software-renderer path went from ~27 ms to ~7 ms per present, and the demo capture keeps 59 fps.
+
 ## Symphony68k 0.0.2 — first verified build
 
 Renamed from **BubbleSymphonyRecomp** to **Symphony68k**: the repository, the executable (`symphony68k`), the

@@ -33,6 +33,10 @@ dispatched natively when the profile carries a measured cycle cost for that rout
 translation says (its own `RTS`, or another task for the cooperative scheduler). See
 [`NATIVE_TABLE.md`](NATIVE_TABLE.md).
 
+The host also reads a few game globals for the bezel HUD (A5 = 0x408000): score `A5+0x230`, high score `A5+0x220`
+(both in units of 10 points, so the readout multiplies by 10 like the game's own digits), lives `A5+0x272`, round
+`A5+0x104` (1-based; `(round-1)/6` is the world letter).
+
 ## Phases
 
 | # | Work | Status |
@@ -42,7 +46,7 @@ translation says (its own `RTS`, or another task for the cooperative scheduler).
 | 3 | Host retargeted: inputs, telemetry, bezel from the supplied cabinet art, settings, menu | **Done (0.0.1)** |
 | 4 | Native dispatch with an evidenced call-entry set + journal rollback | **Done (0.0.1)**, 633 routines |
 | 5 | End-to-end run, MAME frame comparison, `--native-verify` profile | **Done**: boot + attract demo on a real `bublbob2.zip`, interpreter frame 97.9 % pixel-identical to MAME at frame 600 (differences are 1-pixel circle edges), profile of 173 routines measured (169 clean). Fixed: interrupt mask dropped on native return, scheduler context switches resumed at the caller's return address, unmeasured native calls charged zero cycles |
-| 6 | Work-RAM telemetry in the bezel (score, lives, round) | Planned for 0.0.2, after 5 confirms offsets |
+| 6 | Work-RAM telemetry in the bezel (score, high score, lives, round) | **Done**: offsets confirmed against the game's own HUD on a scored run (A5+0x230/0x220/0x272/0x104), shown on the right panel with the live control overlay on the left |
 | 7 | Handheld validation (PortMaster build on real firmware) | Planned |
 
 ## Design decisions

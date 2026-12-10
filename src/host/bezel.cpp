@@ -6,15 +6,15 @@
 #include <string>
 
 static constexpr float kPi = 3.14159265358979323846f;
+static constexpr int kArtW = 232, kArtH = 720;   // bezel-left/right.bmp
 
-// The cabinet art (232x720 per side) is baked to the chassis panel size once, so the
-// panels always line up with the aperture at any window size.
+// The cabinet art (232x720 per side) is fitted to the panel size once (and again on resize), so the
+// panels always line up with the aperture and the cover crop is not recomputed per frame.
 BezelRenderer::~BezelRenderer() {
     release();
 }
 
 void BezelRenderer::release() {
-    if (chassis_tex_) { SDL_DestroyTexture(chassis_tex_); chassis_tex_ = nullptr; }
     if (left_art_)    { SDL_DestroyTexture(left_art_);    left_art_ = nullptr; }
     if (right_art_)   { SDL_DestroyTexture(right_art_);   right_art_ = nullptr; }
     art_tried_ = false;
@@ -29,12 +29,13 @@ SDL_FRect BezelRenderer::compute_game_rect(int out_w, int out_h, const BezelConf
     if (!is_active(out_w, out_h, cfg)) {
         return SDL_FRect{0, 0, (float)out_w, (float)out_h};
     }
-    // Fill the height, then make sure the side panels keep at least 12 % each.
-    const float top_margin = (float)out_h * 0.030f;
-    const float bot_margin = (float)out_h * 0.030f;
-    float gh = (float)out_h - top_margin - bot_margin;
+    // The cabinet fills the screen: the 4:3 aperture takes the whole height, so the art reaches the
+    // top and bottom corners, and the two side panels take every pixel the aperture leaves over. Only
+    // on very wide screens (beyond ~18:9) is the aperture width-capped so the panels stay usable.
+    float gh = (float)out_h;
     float gw = gh * (4.0f / 3.0f);
-    const float max_gw = (float)out_w * 0.76f;
+    const float min_panel = (float)out_h * 0.10f;
+    const float max_gw = (float)out_w - 2.0f * min_panel;
     if (gw > max_gw) {
         gw = max_gw;
         gh = gw * (3.0f / 4.0f);
@@ -47,47 +48,6 @@ static inline uint32_t pack_rgba(int r, int g, int b, int a) {
          | ((uint32_t)std::clamp(g, 0, 255) << 16)
          | ((uint32_t)std::clamp(b, 0, 255) << 8)
          | (uint32_t)std::clamp(a, 0, 255);
-}
-
-// Dark plate with a transparent aperture, a thin metallic rim and a single accent
-// line per side (green left, blue right, the two dragons' colours).
-void BezelRenderer::bake_chassis(std::vector<uint32_t>& px, int w, int h) const {
-    px.assign((size_t)w * h, 0);
-    const int top_m = (int)(h * 0.030f);
-    const int bot_m = h - top_m;
-    const int gh = bot_m - top_m;
-    const int gw = (int)(gh * (4.0f / 3.0f));
-    const int gx0 = (w - gw) / 2;
-    const int gx1 = gx0 + gw;
-    const int rim = 6;
-
-    for (int y = 0; y < h; ++y) {
-        const bool in_y = (y >= top_m && y < bot_m);
-        for (int x = 0; x < w; ++x) {
-            if (in_y && x >= gx0 && x < gx1) { px[(size_t)y * w + x] = 0; continue; }
-            int r = 12, g = 15, b = 21;
-            if ((y % 4) == 0) { r -= 2; g -= 2; b -= 2; }
-
-            // Soft glow from each panel, strongest at the outer edges.
-            const float xn = (float)x / (float)w;
-            if (xn < 0.16f) { const float t = 1.0f - xn / 0.16f; g += (int)(18.0f * t); b += (int)(10.0f * t); }
-            else if (xn > 0.84f) { const float t = (xn - 0.84f) / 0.16f; g += (int)(10.0f * t); b += (int)(24.0f * t); }
-
-            // Rim around the aperture.
-            if (x >= gx0 - rim && x < gx1 + rim && y >= top_m - rim && y < bot_m + rim) {
-                const int dxl = gx0 - x, dxr = x - (gx1 - 1);
-                const int dyt = top_m - y, dyb = y - (bot_m - 1);
-                const int d = std::max(std::max(dxl, dxr), std::max(dyt, dyb));
-                const float bevel = 1.0f - (float)std::clamp(d, 0, rim) / (float)rim;
-                r = 28 + (int)(44.0f * bevel);
-                g = 33 + (int)(50.0f * bevel);
-                b = 42 + (int)(56.0f * bevel);
-                if ((dxl == 1 || dxr == 1) && y > top_m && y < bot_m)
-                    { if (dxl == 1) { r = 60; g = 200; b = 120; } else { r = 70; g = 170; b = 235; } }
-            }
-            px[(size_t)y * w + x] = pack_rgba(r, g, b, 255);
-        }
-    }
 }
 
 // Fallback panel art (only used when assets/bezel-*.bmp are missing): bubbles rising
@@ -184,11 +144,9 @@ static std::vector<std::string> base_dirs() {
     return dirs;
 }
 
-// Loads a cabinet side panel (232x720) and fits it into the chassis panel (189x720).
-// The panel is narrower than the art, so the art is scaled to the panel width and the
-// short top/bottom remainder is filled by extending the art's edge rows: nothing is
-// cropped and the panel has no letterbox bars.
-static SDL_Texture* load_panel_texture(SDL_Renderer* ren, const char* file, int w, int h) {
+// Loads a cabinet side panel into memory (ARGB8888). Kept as pixels: the fitted texture is built once
+// per window size, so the art is not resampled every frame.
+static bool load_panel_pixels(const char* file, std::vector<uint32_t>& out, int* w, int* h) {
     /* The working directory first (so a run from the project root finds it), then the executable's own
        directory: a shortcut, a desktop launcher or a file manager starts the game from somewhere else, and
        the art used to be silently replaced by the procedural fallback in that case. */
@@ -209,107 +167,108 @@ static SDL_Texture* load_panel_texture(SDL_Renderer* ren, const char* file, int 
         SDL_Surface* src = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_ARGB8888);
         SDL_DestroySurface(raw);
         if (!src) continue;
+        out.assign((size_t)src->w * (size_t)src->h, 0);
+        for (int y = 0; y < src->h; ++y)
+            std::memcpy(out.data() + (size_t)y * src->w, (const uint8_t*)src->pixels + (size_t)y * src->pitch,
+                        (size_t)src->w * 4);
+        *w = src->w;
+        *h = src->h;
+        std::fprintf(stderr, "bezel art: %s (%dx%d)\n", path, src->w, src->h);
+        SDL_DestroySurface(src);
+        return true;
+    }
+    return false;
+}
 
-        const int sw = src->w, sh = src->h;
-        if (sw <= 0 || sh <= 0) { SDL_DestroySurface(src); continue; }
-        const uint8_t* base = (const uint8_t*)src->pixels;
-        const int pitch = src->pitch;
-
-        // Fit by width; the height that results is <= h for our art.
-        const double scale = (double)sw / (double)w;
-        int fit_h = (int)std::lround((double)sh / scale);
-        if (fit_h > h) fit_h = h;
-        const int y_off = (h - fit_h) / 2;
-
-        auto sample = [&](double sx, double sy) -> uint32_t {
-            const int xa = std::min(sw - 1, std::max(0, (int)sx));
+// Fits the source into a `dw` x `dh` panel. The art is scaled by width, so the dragons and the Bubble
+// Bobble II logo stay whole; when the panel is taller than the scaled art, the short top and bottom
+// remainder is filled by extending the art's edge rows (slightly darkened). A panel wider than the art's
+// aspect (ultra-wide windows) crops vertically instead, centred.
+static void build_cover(const std::vector<uint32_t>& src, int sw, int sh,
+                        int dw, int dh, bool anchor_left, std::vector<uint32_t>& out) {
+    out.assign((size_t)dw * (size_t)dh, 0);
+    const double s = (double)dw / (double)sw;               // fit by width
+    const double fit_h = (double)sh * s;
+    const bool crop_v = fit_h > (double)dh;
+    const double crop_h = crop_v ? (double)dh / s : (double)sh;
+    const double sy0 = crop_v ? ((double)sh - crop_h) * 0.5 : 0.0;
+    const int y_off = crop_v ? 0 : (int)std::lround(((double)dh - fit_h) * 0.5);
+    (void)anchor_left;   // by width the art always fits horizontally, nothing to anchor
+    for (int y = 0; y < dh; ++y) {
+        double fy = sy0 + (double)(y - y_off) / s;
+        double dim = 1.0;
+        if (!crop_v && fy < 0.0) { fy = 0.0; dim = 0.82; }
+        else if (!crop_v && fy > (double)(sh - 1)) { fy = (double)(sh - 1); dim = 0.82; }
+        const int ya = std::clamp((int)fy, 0, sh - 1);
+        const int yb = std::min(sh - 1, ya + 1);
+        const double ty = fy - ya;
+        for (int x = 0; x < dw; ++x) {
+            const double fx = (double)x / s;
+            const int xa = std::clamp((int)fx, 0, sw - 1);
             const int xb = std::min(sw - 1, xa + 1);
-            const int ya = std::min(sh - 1, std::max(0, (int)sy));
-            const int yb = std::min(sh - 1, ya + 1);
-            const double fx = sx - xa, fy = sy - ya;
-            const uint32_t* r0 = (const uint32_t*)(base + (size_t)ya * pitch);
-            const uint32_t* r1 = (const uint32_t*)(base + (size_t)yb * pitch);
-            const uint32_t p00 = r0[xa], p01 = r0[xb], p10 = r1[xa], p11 = r1[xb];
+            const double tx = fx - xa;
+            const uint32_t p00 = src[(size_t)ya * sw + xa], p01 = src[(size_t)ya * sw + xb];
+            const uint32_t p10 = src[(size_t)yb * sw + xa], p11 = src[(size_t)yb * sw + xb];
             uint32_t px = 0xFF000000u;
             for (int shift = 0; shift <= 24; shift += 8) {
-                const double top = (double)((p00 >> shift) & 255) * (1 - fx) + (double)((p01 >> shift) & 255) * fx;
-                const double bot = (double)((p10 >> shift) & 255) * (1 - fx) + (double)((p11 >> shift) & 255) * fx;
-                const unsigned v = (unsigned)(top * (1 - fy) + bot * fy + 0.5) & 255u;
+                const double top = (double)((p00 >> shift) & 255) * (1 - tx) + (double)((p01 >> shift) & 255) * tx;
+                const double bot = (double)((p10 >> shift) & 255) * (1 - tx) + (double)((p11 >> shift) & 255) * tx;
+                const unsigned v = (unsigned)((top * (1 - ty) + bot * ty) * dim + 0.5) & 255u;
                 px |= v << shift;
             }
-            return px;
-        };
-
-        std::vector<uint32_t> out((size_t)w * h);
-        for (int y = 0; y < h; ++y) {
-            // Rows above/below the art reuse its first/last row, slightly darkened.
-            int sy_px = y - y_off;
-            double dim = 1.0;
-            if (sy_px < 0) { sy_px = 0; dim = 0.82; }
-            else if (sy_px >= fit_h) { sy_px = fit_h - 1; dim = 0.82; }
-            const double sy = (double)sy_px * scale;
-            for (int x = 0; x < w; ++x) {
-                uint32_t px = sample((double)x * scale, sy);
-                if (dim != 1.0) {
-                    uint32_t q = 0xFF000000u;
-                    for (int shift = 0; shift <= 24; shift += 8)
-                        q |= (uint32_t)((double)((px >> shift) & 255) * dim) << shift;
-                    px = q;
-                }
-                out[(size_t)y * w + x] = px;
-            }
-        }
-        SDL_DestroySurface(src);
-
-        SDL_Texture* tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, w, h);
-        if (tex) {
-            SDL_UpdateTexture(tex, nullptr, out.data(), w * 4);
-            SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_LINEAR);
-            std::fprintf(stderr, "bezel art: %s (%dx%d -> %dx%d, fitted by width)\n", path, sw, sh, w, h);
-            return tex;
+            out[(size_t)y * dw + x] = px;
         }
     }
-    return nullptr;
 }
 
-void BezelRenderer::ensure_textures(SDL_Renderer* ren) {
-    if (!chassis_tex_) {
-        chassis_tex_ = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_STATIC, kChassisW, kChassisH);
-        if (chassis_tex_) {
-            std::vector<uint32_t> px;
-            bake_chassis(px, kChassisW, kChassisH);
-            SDL_UpdateTexture(chassis_tex_, nullptr, px.data(), kChassisW * 4);
-            SDL_SetTextureBlendMode(chassis_tex_, SDL_BLENDMODE_BLEND);
-            SDL_SetTextureScaleMode(chassis_tex_, SDL_SCALEMODE_LINEAR);
-        }
-    }
+void BezelRenderer::ensure_textures(SDL_Renderer* ren, int panel_w, int panel_h) {
     if (!art_tried_) {
         art_tried_ = true;
-        left_art_ = load_panel_texture(ren, "bezel-left.bmp", kPanelW, kPanelH);
-        right_art_ = load_panel_texture(ren, "bezel-right.bmp", kPanelW, kPanelH);
+        if (!load_panel_pixels("bezel-left.bmp", left_src_, &src_w_, &src_h_)) src_w_ = src_h_ = 0;
+        int rw = 0, rh = 0;
+        if (!load_panel_pixels("bezel-right.bmp", right_src_, &rw, &rh)) right_src_.clear();
+        else if (src_w_ == 0) { src_w_ = rw; src_h_ = rh; }
     }
+    if (panel_w <= 0 || panel_h <= 0) return;
+    if (panel_w == fit_w_ && panel_h == fit_h_ && left_art_ && (right_art_ || right_src_.empty())) return;
+    fit_w_ = panel_w;
+    fit_h_ = panel_h;
+    auto rebuild = [&](const std::vector<uint32_t>& src, bool left, SDL_Texture** tex) {
+        if (*tex) { SDL_DestroyTexture(*tex); *tex = nullptr; }
+        if (src.empty() || src_w_ <= 0 || src_h_ <= 0) return;
+        std::vector<uint32_t> fit;
+        build_cover(src, src_w_, src_h_, panel_w, panel_h, left, fit);
+        SDL_Texture* t = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, panel_w, panel_h);
+        if (t) {
+            SDL_UpdateTexture(t, nullptr, fit.data(), panel_w * 4);
+            SDL_SetTextureScaleMode(t, SDL_SCALEMODE_NEAREST);
+            *tex = t;
+        }
+    };
+    rebuild(left_src_, true, &left_art_);
+    rebuild(right_src_, false, &right_art_);
 }
 
-// Live control overlay: a narrow column, so the joystick sits above a single row of
-// buttons with the coin/start lamps at the bottom (the side panels are only ~15 % of
-// the width). Off by default; the cabinet art is the default look.
+// Live control overlay on the left panel: the joystick gate with the four directions labelled and lit
+// while pressed, the four buttons, the START/COIN lamps, and a line naming everything held right now.
+// Everything sits in one translucent plate so it stays readable over the cabinet art.
 void BezelRenderer::draw_controls(SDL_Renderer* ren, const SDL_FRect& panel,
                                   const GameTelemetry& tel, float time_s) const {
     const float w = panel.w, h = panel.h;
-    const float bw = w * 0.90f, bh = h * 0.26f;
-    const float bx = panel.x + (w - bw) * 0.5f, by = panel.y + h - bh - h * 0.02f;
-    const float pad = std::max(4.0f, bw * 0.05f);
+    const float bw = w - 6.0f, bh = std::min(h * 0.30f, w * 1.60f);
+    const float bx = panel.x + (w - bw) * 0.5f, by = panel.y + h * 0.012f;
+    const float pad = std::max(3.0f, bw * 0.03f);
+    const float ts = std::max(1.0f, std::floor((bw - 2.0f * pad) / (8.0f * 11.0f)));   // "P1 CONTROLS"
 
-    fill_rect(ren, bx, by, bw, bh, 4, 12, 16, 200);
-    fill_rect(ren, bx, by, bw, 2.0f, 70, 210, 130, 210);
+    fill_rect(ren, bx, by, bw, bh, 5, 10, 14, 214);
+    fill_rect(ren, bx, by, bw, 2.0f, 70, 210, 130, 220);
     fill_rect(ren, bx, by + bh - 2.0f, bw, 2.0f, 70, 210, 130, 120);
 
-    const float ts = std::max(1.0f, std::floor(bw / 110.0f));
-    draw_text_scaled(ren, bx + pad, by + pad * 0.6f, ts, 160, 250, 190, "P1");
+    draw_text_scaled(ren, bx + pad, by + pad * 0.5f, ts, 160, 250, 190, "P1 CONTROLS");
 
-    // 8-way gate with the stick position.
-    const float jcx = bx + bw * 0.30f, jcy = by + bh * 0.34f;
-    const float jr = std::min(bw * 0.20f, bh * 0.16f);
+    // 8-way gate; the stick rests at the centre and the four directions light up.
+    const float jcx = bx + bw * 0.50f, jcy = by + bh * 0.34f;
+    const float jr = std::min(bw * 0.18f, bh * 0.135f);
     draw_circle_outline(ren, jcx, jcy, jr, 18, 45, 150, 100, 180);
     SDL_SetRenderDrawColor(ren, 45, 110, 80, 140);
     SDL_RenderLine(ren, jcx - jr, jcy, jcx + jr, jcy);
@@ -318,57 +277,129 @@ void BezelRenderer::draw_controls(SDL_Renderer* ren, const SDL_FRect& panel,
     float dy = (tel.down ? 1.0f : 0.0f) - (tel.up ? 1.0f : 0.0f);
     const float len = std::hypot(dx, dy);
     if (len > 0.01f) { dx /= len; dy /= len; }
-    const float sx = jcx + dx * jr * 0.55f, sy = jcy + dy * jr * 0.55f;
+    const float sx = jcx + dx * jr * 0.58f, sy = jcy + dy * jr * 0.58f;
     SDL_SetRenderDrawColor(ren, 120, 240, 160, 255);
     SDL_RenderLine(ren, jcx, jcy, sx, sy);
     fill_disc(ren, sx, sy, std::max(3.0f, jr * 0.34f), len > 0.01f ? 120 : 40,
               len > 0.01f ? 255 : 190, len > 0.01f ? 190 : 120, 255);
 
-    // Start / coin lamps beside the gate.
-    const float lamp_r = std::max(3.0f, jr * 0.30f);
-    const float lx = bx + bw * 0.62f;
-    const float ly0 = by + bh * 0.26f, ly1 = by + bh * 0.44f;
-    fill_disc(ren, lx, ly0, lamp_r, tel.start ? 110 : 30, tel.start ? 255 : 55, tel.start ? 150 : 55, 245);
-    fill_disc(ren, lx, ly1, lamp_r, tel.coin ? 255 : 30, tel.coin ? 210 : 55, tel.coin ? 70 : 55, 245);
-    draw_text_scaled(ren, lx + lamp_r * 1.9f, ly0 - 4 * ts, ts, 170, 195, 185, "START");
-    draw_text_scaled(ren, lx + lamp_r * 1.9f, ly1 - 4 * ts, ts, 170, 195, 185, "COIN");
-
-    // Four buttons in one row.
-    const float row_y = by + bh * 0.74f;
-    const float br = std::min(bw * 0.075f, bh * 0.11f);
-    const bool on[4] = {tel.btn1, tel.btn2, tel.btn3, tel.btn4};
-    const char* lbl[4] = {"1", "2", "3", "4"};
-    for (int i = 0; i < 4; ++i) {
-        const float cx = bx + bw * (0.20f + 0.20f * (float)i);
-        if (on[i]) { fill_disc(ren, cx, row_y, br * 1.40f, 40, 255, 150, 90); fill_disc(ren, cx, row_y, br, 150, 255, 190, 255); }
-        else { fill_disc(ren, cx, row_y, br, 16, 34, 42, 235); draw_circle_outline(ren, cx, row_y, br, 14, 50, 180, 125, 205); }
-        draw_text_scaled(ren, cx - 4 * ts, row_y - 4 * ts, ts, on[i] ? 10 : 130, on[i] ? 40 : 220, on[i] ? 30 : 175, lbl[i]);
+    // Direction letters around the gate, lit while that direction is held.
+    const struct { const char* lbl; bool on; float x, y; } dirs[4] = {
+        {"U", tel.up,    0.0f, -1.0f},
+        {"D", tel.down,  0.0f,  1.0f},
+        {"L", tel.left, -1.0f,  0.0f},
+        {"R", tel.right, 1.0f,  0.0f},
+    };
+    for (const auto& d : dirs) {
+        const float tx = jcx + d.x * (jr + 8.0f * ts) - 4.0f * ts;
+        const float ty = jcy + d.y * (jr + 8.0f * ts) - 4.0f * ts;
+        draw_text_scaled(ren, tx, ty, ts, d.on ? 30 : 120, d.on ? 255 : 165, d.on ? 120 : 160, d.lbl);
     }
+
+    // Four buttons with their labels, lit while held.
+    const float row_y = by + bh * 0.64f;
+    const float br = std::min(bw * 0.075f, bh * 0.085f);
+    const bool on[4] = {tel.btn1, tel.btn2, tel.btn3, tel.btn4};
+    const char* lbl[4] = {"Z", "X", "C", "V"};   // keyboard defaults for buttons 1-4
+    for (int i = 0; i < 4; ++i) {
+        const float cx = bx + bw * (0.17f + 0.22f * (float)i);
+        if (on[i]) { fill_disc(ren, cx, row_y, br * 1.45f, 40, 255, 150, 100); fill_disc(ren, cx, row_y, br, 150, 255, 190, 255); }
+        else { fill_disc(ren, cx, row_y, br, 16, 34, 42, 235); draw_circle_outline(ren, cx, row_y, br, 14, 50, 180, 125, 205); }
+        draw_text_scaled(ren, cx - 4.0f * ts, row_y - 4.0f * ts, ts, on[i] ? 10 : 130, on[i] ? 40 : 220, on[i] ? 30 : 175, lbl[i]);
+    }
+
+    // START / COIN lamps, each in its own column so the labels never run into the other lamp.
+    const float lamp_r = std::max(3.0f, br * 0.55f);
+    const float ly = by + bh * 0.82f;
+    const float lx = bx + pad + lamp_r;
+    fill_disc(ren, lx, ly, lamp_r, tel.start ? 110 : 30, tel.start ? 255 : 55, tel.start ? 150 : 55, 245);
+    draw_text_scaled(ren, lx + lamp_r * 2.0f, ly - 4.0f * ts, ts, tel.start ? 140 : 150, tel.start ? 255 : 175, tel.start ? 170 : 165, "START");
+    const float lx2 = bx + bw * 0.56f + lamp_r;
+    fill_disc(ren, lx2, ly, lamp_r, tel.coin ? 255 : 30, tel.coin ? 210 : 55, tel.coin ? 70 : 55, 245);
+    draw_text_scaled(ren, lx2 + lamp_r * 2.0f, ly - 4.0f * ts, ts, tel.coin ? 255 : 150, tel.coin ? 230 : 175, tel.coin ? 120 : 165, "COIN");
+
+    // Everything held right now, spelled out (what the game is actually receiving).
+    char held[64]; held[0] = 0;
+    auto add = [&](const char* t) { if (held[0]) std::strncat(held, " ", sizeof held - std::strlen(held) - 1);
+                                    std::strncat(held, t, sizeof held - std::strlen(held) - 1); };
+
+    if (tel.up) add("U");
+    if (tel.down) add("D");
+    if (tel.left) add("L");
+    if (tel.right) add("R");
+    if (tel.btn1) add("Z");
+    if (tel.btn2) add("X");
+    if (tel.btn3) add("C");
+    if (tel.btn4) add("V");
+    if (tel.start) add("ST");
+    if (tel.coin) add("CN");
+    draw_text_scaled(ren, bx + pad, by + bh - pad - 8.0f * ts - 2.0f, ts, held[0] ? 120 : 90, held[0] ? 255 : 110,
+                     held[0] ? 180 : 110, held[0] ? held : "-");
 
     const float glow = 0.5f + 0.5f * std::sin(time_s * 3.0f);
     if (tel.coin || tel.start)
         fill_rect(ren, bx, by, bw, 2.0f, 120, 255, 180, (uint8_t)(110 + 110 * glow));
 }
 
-// One line of host status in the chassis band under the aperture, so nothing is drawn
-// over the cabinet art.
-void BezelRenderer::draw_status(SDL_Renderer* ren, const SDL_FRect& gap,
-                                const GameTelemetry& tel, float time_s) const {
+// Score / high score / lives / round, plus the host status, on the right panel. Values are formatted with
+// the game's own convention (score in points, round as "A-1") so they read the same as the arcade HUD.
+void BezelRenderer::draw_stats(SDL_Renderer* ren, const SDL_FRect& panel,
+                               const GameTelemetry& tel, float time_s) const {
     (void)time_s;
-    if (gap.h < 8.0f) return;
-    const float ts = std::max(1.0f, std::floor(gap.h / 10.0f));
-    char text[160];
+    const float w = panel.w, h = panel.h;
+    const float bw = w - 6.0f;
+    const float bx = panel.x + (w - bw) * 0.5f;
+    const float pad = std::max(3.0f, bw * 0.03f);
+    // Eight characters per row is the widest line, so the readout keeps 2x text down to ~16:9 at 1194 px.
+    const float ts = std::max(1.0f, std::floor((bw - 2.0f * pad) / (8.0f * 8.0f)));
+    const float line = 10.0f * ts;
+    const float bh = pad * 2.0f + 6.0f * line + 2.0f * 9.0f + 6.0f;
+    const float by = panel.y + h * 0.012f;
+
+    fill_rect(ren, bx, by, bw, bh, 5, 10, 14, 214);
+    fill_rect(ren, bx, by, bw, 2.0f, 70, 170, 235, 220);
+    fill_rect(ren, bx, by + bh - 2.0f, bw, 2.0f, 70, 170, 235, 120);
+
+    char text[64];
+    // A label on the left and its value right-aligned against the plate's inner edge.
+    auto row = [&](float y, const char* label, const char* value, uint8_t lr, uint8_t lg, uint8_t lb,
+                   uint8_t vr, uint8_t vg, uint8_t vb) {
+        draw_text_scaled(ren, bx + pad, y, ts, lr, lg, lb, label);
+        const float vw = 8.0f * ts * (float)std::strlen(value);
+        draw_text_scaled(ren, bx + bw - pad - vw, y, ts, vr, vg, vb, value);
+    };
+    auto value = [&](float y, const char* v, uint8_t r, uint8_t g, uint8_t b) {
+        const float vw = 8.0f * ts * (float)std::strlen(v);
+        draw_text_scaled(ren, bx + bw - pad - vw, y, ts, r, g, b, v);
+    };
+    float y = by + pad;
+    draw_text_scaled(ren, bx + pad, y, ts, 140, 255, 170, "1UP");      // green, like "1UP"
+    std::snprintf(text, sizeof text, "%llu", tel.score % 10000000ull);
+    value(y + line, text, 200, 255, 215);
+    y += 2.0f * line;
+    draw_text_scaled(ren, bx + pad, y, ts, 255, 120, 200, "HIGH");     // pink, like "HIGH SCORE"
+    std::snprintf(text, sizeof text, "%llu", tel.hiscore % 10000000ull);
+    value(y + line, text, 255, 200, 230);
+    y += 2.0f * line;
+    std::snprintf(text, sizeof text, "%d", tel.lives);
+    row(y, "LIVES", text, 225, 230, 220, 225, 230, 220);
+    y += line;
+    if (tel.playing)
+        std::snprintf(text, sizeof text, "%c-%d", (char)('A' + std::min(tel.world, 25)), tel.round_in_world);
+    else
+        std::snprintf(text, sizeof text, "--");
+    row(y, "ROUND", text, 225, 230, 220, 225, 230, 220);
+    y += line + 2.0f;
+
 #ifdef BS_NATIVE
     const char* engine = tel.native_active ? "native" : "interp";
 #else
     const char* engine = "interp";
 #endif
-    std::snprintf(text, sizeof text, "%.1f fps   x%d%s   %s   frame %llu",
-                  tel.fps, tel.render_scale, tel.hd_textures ? " HD" : "", engine, tel.frame);
-    const float tw = 8.0f * (float)std::strlen(text) * ts;
-    const float x = gap.x + (gap.w - tw) * 0.5f;
-    if (tw > gap.w) return;                                  // too narrow: stay clean
-    draw_text_scaled(ren, x, gap.y + (gap.h - 8.0f * ts) * 0.5f, ts, 120, 150, 132, text);
+    std::snprintf(text, sizeof text, "%.0f fps  x%d %s", tel.fps, tel.render_scale, tel.hd_textures ? "HD" : "");
+    draw_text_scaled(ren, bx + pad, y, 1.0f, 120, 150, 132, text);
+    std::snprintf(text, sizeof text, "%s  f%llu", engine, tel.frame % 1000000ull);
+    draw_text_scaled(ren, bx + pad, y + 9.0f, 1.0f, 120, 150, 132, text);
 }
 
 void BezelRenderer::draw_scanlines(SDL_Renderer* ren, const SDL_FRect& game, int strength) const {
@@ -391,46 +422,46 @@ void BezelRenderer::render(SDL_Renderer* ren, int out_w, int out_h,
         draw_scanlines(ren, game_rect, cfg.scanlines);
         return;
     }
-    ensure_textures(ren);
-
-    if (chassis_tex_) {
-        SDL_FRect full{0, 0, (float)out_w, (float)out_h};
-        SDL_RenderTexture(ren, chassis_tex_, nullptr, &full);
-    }
-
     const SDL_FRect left{0, 0, game_rect.x, (float)out_h};
     const SDL_FRect right{game_rect.x + game_rect.w, 0, (float)out_w - (game_rect.x + game_rect.w), (float)out_h};
-    // Keep the art's own aspect inside each panel (it matches at 16:9; on ultra-wide screens the
-    // extra panel width stays as dark chassis rather than stretching the dragons).
-    auto art_rect = [](const SDL_FRect& panel) {
-        const float ar = (float)kPanelW / (float)kPanelH;
-        float w = panel.w, h = w / ar;
-        if (h > panel.h) { h = panel.h; w = h * ar; }
-        return SDL_FRect{panel.x + (panel.w - w) * 0.5f, panel.y + (panel.h - h) * 0.5f, w, h};
-    };
-    const SDL_FRect left_art_dst = art_rect(left), right_art_dst = art_rect(right);
-    if (left_art_)  SDL_RenderTexture(ren, left_art_, nullptr, &left_art_dst);
-    if (right_art_) SDL_RenderTexture(ren, right_art_, nullptr, &right_art_dst);
-    if (!left_art_) {
+    ensure_textures(ren, (int)std::lround(left.w), (int)std::lround(left.h));
+
+    // Backdrop behind the panels (the fitted art covers it; this only fills rounding edges). A fill rect
+    // is used instead of a scaled texture: with the software renderer a full-surface scaled blit costs more
+    // than everything else in the frame.
+    SDL_SetRenderDrawColor(ren, 10, 13, 18, 255);
+    SDL_FRect lp_fill{0, 0, std::ceil(left.w), (float)out_h};
+    SDL_FRect rp_fill{std::floor(right.x), 0, std::ceil(right.w), (float)out_h};
+    SDL_RenderFillRect(ren, &lp_fill);
+    SDL_RenderFillRect(ren, &rp_fill);
+    // The fitted art already has the panel's exact size and the cover crop baked in.
+    if (left_art_) SDL_RenderTexture(ren, left_art_, nullptr, &left);
+    else {
         std::vector<uint32_t> px;
-        bake_side_art(px, 232, 720, true);
-        SDL_Texture* t = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_STREAMING, 232, 720);
-        if (t) { SDL_UpdateTexture(t, nullptr, px.data(), 232 * 4); SDL_SetTextureScaleMode(t, SDL_SCALEMODE_LINEAR);
-                 SDL_RenderTexture(ren, t, nullptr, &left_art_dst); SDL_DestroyTexture(t); }
+        bake_side_art(px, (int)left.w, (int)left.h, true);
+        SDL_Texture* t = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_STREAMING,
+                                           (int)left.w, (int)left.h);
+        if (t) { SDL_UpdateTexture(t, nullptr, px.data(), (int)left.w * 4); SDL_RenderTexture(ren, t, nullptr, &left); SDL_DestroyTexture(t); }
     }
-    if (!right_art_) {
+    if (right_art_) SDL_RenderTexture(ren, right_art_, nullptr, &right);
+    else {
         std::vector<uint32_t> px;
-        bake_side_art(px, 232, 720, false);
-        SDL_Texture* t = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_STREAMING, 232, 720);
-        if (t) { SDL_UpdateTexture(t, nullptr, px.data(), 232 * 4); SDL_SetTextureScaleMode(t, SDL_SCALEMODE_LINEAR);
-                 SDL_RenderTexture(ren, t, nullptr, &right_art_dst); SDL_DestroyTexture(t); }
+        bake_side_art(px, (int)right.w, (int)right.h, false);
+        SDL_Texture* t = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_STREAMING,
+                                           (int)right.w, (int)right.h);
+        if (t) { SDL_UpdateTexture(t, nullptr, px.data(), (int)right.w * 4); SDL_RenderTexture(ren, t, nullptr, &right); SDL_DestroyTexture(t); }
     }
 
+    // A thin accent line on each side of the aperture (green left, blue right, the dragons' colours).
+    SDL_SetRenderDrawColor(ren, 60, 200, 120, 190);
+    SDL_FRect rim_l{game_rect.x - 2.0f, 0, 2.0f, (float)out_h};
+    SDL_RenderFillRect(ren, &rim_l);
+    SDL_SetRenderDrawColor(ren, 70, 170, 235, 190);
+    SDL_FRect rim_r{game_rect.x + game_rect.w, 0, 2.0f, (float)out_h};
+    SDL_RenderFillRect(ren, &rim_r);
+
     if (cfg.anim_controls) draw_controls(ren, left, tel, time_s);
-    if (cfg.status_strip) {
-        const SDL_FRect gap{game_rect.x, game_rect.y + game_rect.h, game_rect.w, out_h - (game_rect.y + game_rect.h)};
-        draw_status(ren, gap, tel, time_s);
-    }
+    if (cfg.status_strip) draw_stats(ren, right, tel, time_s);
 
     draw_scanlines(ren, game_rect, cfg.scanlines);
 }

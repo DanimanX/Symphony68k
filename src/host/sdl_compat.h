@@ -26,6 +26,7 @@ static inline void bs_audio_pause(SDL_AudioStream* s, bool pause) {
 }
 #else
 #include <SDL.h>
+#define SDL_SetRenderClipRect SDL_RenderSetClipRect
 #ifdef BS_SDL_MAIN
 #include <SDL_main.h>
 #endif

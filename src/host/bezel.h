@@ -28,7 +28,8 @@ public:
     // True when the bezel is enabled and the output is wide enough for side panels.
     bool is_active(int out_w, int out_h, const BezelConfig& cfg) const;
 
-    // Game aperture in output pixels: maximised vertically, ~76 % of the width at 16:9.
+    // Game aperture in output pixels: the 4:3 aperture takes the full height, so the cabinet art
+    // reaches the top and bottom edges and the panels cover everything the aperture leaves over.
     SDL_FRect compute_game_rect(int out_w, int out_h, const BezelConfig& cfg) const;
 
     // Draws the chassis, side art, overlays and optional scanlines. Call after the game texture.
@@ -41,22 +42,22 @@ public:
     void release();
 
 private:
-    static constexpr int kChassisW = 1280;
-    static constexpr int kChassisH = 720;
     static constexpr int kPanelW = 189;   /* 16:9 chassis side panel (compute_game_rect at 1280x720) */
     static constexpr int kPanelH = 720;
 
-    SDL_Texture* chassis_tex_ = nullptr;
-    SDL_Texture* left_art_ = nullptr;
+    SDL_Texture* left_art_ = nullptr;    // cabinet art, already cropped/scaled to the panel size
     SDL_Texture* right_art_ = nullptr;
+    std::vector<uint32_t> left_src_, right_src_;   // the source bitmaps, kept for a resize
+    int src_w_ = 0, src_h_ = 0;
+    int fit_w_ = 0, fit_h_ = 0;          // panel size the fitted textures were built for
     bool art_tried_ = false;
 
-    void ensure_textures(SDL_Renderer* ren);
-    void bake_chassis(std::vector<uint32_t>& px, int w, int h) const;
+    void ensure_textures(SDL_Renderer* ren, int panel_w, int panel_h);
     void bake_side_art(std::vector<uint32_t>& px, int w, int h, bool left) const;
     void draw_controls(SDL_Renderer* ren, const SDL_FRect& panel,
                        const GameTelemetry& tel, float time_s) const;
-    void draw_status(SDL_Renderer* ren, const SDL_FRect& gap,
-                     const GameTelemetry& tel, float time_s) const;
+    // Score / high score / lives / round and the host status, on the right panel.
+    void draw_stats(SDL_Renderer* ren, const SDL_FRect& panel,
+                    const GameTelemetry& tel, float time_s) const;
     void draw_scanlines(SDL_Renderer* ren, const SDL_FRect& game, int strength) const;
 };
