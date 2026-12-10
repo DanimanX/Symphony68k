@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(BubbleSymphony VERSION 0.0.1 LANGUAGES C CXX)
+project(Symphony68k VERSION 0.0.2 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 20)
@@ -57,27 +57,27 @@ target_link_libraries(f3video PUBLIC Threads::Threads)
 target_include_directories(f3video PUBLIC src/video)
 target_compile_options(f3video PRIVATE -Wall -Wextra)
 
-add_executable(bubblesymphony
+add_executable(symphony68k
   src/host/main.cpp
   src/host/audio_remaster.cpp
   src/host/bezel.cpp
   src/host/menu.cpp)
-target_link_libraries(bubblesymphony PRIVATE ${BS_SDL_TARGET} f3machine f3video)
+target_link_libraries(symphony68k PRIVATE ${BS_SDL_TARGET} f3machine f3video)
 option(BS_STATIC_CXX "Link libstdc++/libgcc statically (handheld builds made on an old glibc)" OFF)
 if(BS_STATIC_CXX)
-  target_link_options(bubblesymphony PRIVATE -static-libstdc++ -static-libgcc)
+  target_link_options(symphony68k PRIVATE -static-libstdc++ -static-libgcc)
 endif()
 if(MINGW)
   # Ship one self-contained .exe: without this it needs libstdc++-6.dll, libgcc_s_seh-1.dll and libwinpthread-1.dll from
   # MSYS2, which a normal Windows (or Wine/Proton) install does not have (loader error c0000135).
-  target_link_options(bubblesymphony PRIVATE -static -static-libgcc -static-libstdc++)
+  target_link_options(symphony68k PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 if(BS_SDL2)
-  target_compile_definitions(bubblesymphony PRIVATE BS_SDL2=1)
-  target_link_libraries(bubblesymphony PRIVATE ${CMAKE_DL_LIBS})
+  target_compile_definitions(symphony68k PRIVATE BS_SDL2=1)
+  target_link_libraries(symphony68k PRIVATE ${CMAKE_DL_LIBS})
 endif()
-target_compile_options(bubblesymphony PRIVATE -Wall -Wextra)
-target_compile_definitions(bubblesymphony PRIVATE BS_VERSION="${PROJECT_VERSION}")
+target_compile_options(symphony68k PRIVATE -Wall -Wextra)
+target_compile_definitions(symphony68k PRIVATE BS_VERSION="${PROJECT_VERSION}")
 
 add_library(romset STATIC src/host/romset.c)
 target_include_directories(romset PUBLIC src/host)
@@ -122,5 +122,5 @@ add_executable(test_video tests/test_video.c)
 target_link_libraries(test_video PRIVATE f3video)
 add_test(NAME video_extend COMMAND test_video)
 set_tests_properties(video_extend PROPERTIES PASS_REGULAR_EXPRESSION "video ok")
-add_test(NAME no_rom_message COMMAND bubblesymphony)
+add_test(NAME no_rom_message COMMAND symphony68k)
 set_tests_properties(no_rom_message PROPERTIES PASS_REGULAR_EXPRESSION "ROM not found" WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

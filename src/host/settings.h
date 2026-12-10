@@ -67,7 +67,7 @@ struct Settings {
         FILE* f = std::fopen(path, "w");
         if (!f) return;
         std::fprintf(f,
-            "# BubbleSymphonyRecomp settings\n"
+            "# Symphony68k settings\n"
             "rom=%s\nwindow_scale=%d\nrender_scale=%d\naspect=%d\nlinear=%d\n"
             "show_fps=%d\nfullscreen=%d\nvolume=%d\nboost_db=%d\n"
             "audio_remaster=%d\nhd_textures=%d\nbezel=%d\nbezel_controls=%d\n"

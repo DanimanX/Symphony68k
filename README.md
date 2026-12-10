@@ -1,25 +1,24 @@
 <p align="center">
-  <img src="assets/bubblesymphony-banner.jpg" alt="BubbleSymphonyRecomp — Bubble Bobble II native recompilation" width="100%">
+  <img src="assets/symphony68k-banner.jpg" alt="Symphony68k — Bubble Bobble II native recompilation" width="100%">
 </p>
 
-# BubbleSymphonyRecomp — Bubble Bobble II / Bubble Symphony Recomp (Taito F3)
+# Symphony68k — Bubble Bobble II / Bubble Symphony Recomp (Taito F3)
 
-**BubbleSymphonyRecomp** is a native PC / handheld recompilation of **Bubble Bobble II** (a.k.a. *Bubble Symphony*,
+**Symphony68k** is a native PC / handheld recompilation of **Bubble Bobble II** (a.k.a. *Bubble Symphony*,
 Taito F3, 1994), built on the C decompilation produced by
 [Taitof3Decomp](https://github.com/DanimanX/Taitof3Decomp) and on the host / menu / porting layer of
 [ReplicantGaiden](https://github.com/DanimanX/ReplicantGaiden).
 
-> **You must own an original copy of the game.** BubbleSymphonyRecomp does not include *Bubble Bobble II*: supply your own
+> **You must own an original copy of the game.** Symphony68k does not include *Bubble Bobble II*: supply your own
 > `bublbob2.zip` (from your own board or a legally obtained dump). The recompiled routines are derived from that game's
 > program; do not redistribute them or the ROM. The program prints this notice at start-up.
 
-> **Status: 0.0.1 — first release, plus the end-to-end verification it was missing.** The game's own code, decompiled
-> to C, runs natively on the host, with a 68020 interpreter (Musashi) underneath as a safety net for everything not
-> recompiled or not verified. 0.0.1 shipped without a ROM, so it could not be run end to end; it has since been booted,
-> played and compared frame by frame against MAME, which exposed and fixed two integration bugs (see
-> [Verification status](#verification-status)). Those fixes are on `main` and ship in 0.0.2.
+> **Status: 0.0.2 — first verified build.** The game's own code, decompiled to C, runs on the host with a 68020
+> interpreter (Musashi) underneath as a safety net for everything not recompiled or not verified. 0.0.1 shipped
+> without a ROM and could not be run end to end; this build has been booted, played and compared frame by frame
+> against MAME, which exposed and fixed three integration bugs (see [Verification status](#verification-status)).
 
-## What works in 0.0.1
+## What works
 
 - **Recompiled game code.** Taitof3Decomp translates 1935 Bubble Bobble II routines to C with a register-level ABI
   (`int Bb_XXXXXX(const f3mem_t *m, f3regs_t *r)`). The host can replace an interpreter call with the matching native
@@ -53,7 +52,7 @@ Taito F3, 1994), built on the C decompilation produced by
 - **Headless mode** for testing: `--headless FRAMES out.ppm [SCALE] [--wav out.wav] [--press KEY:FROM-TO ...]`.
 
 <p align="center">
-  <img src="assets/bubblesymphony-cabinet.jpg" alt="Bubble Bobble II cabinet artwork used for the 16:9 bezel side panels (green dragon panel left, blue dragon panel right)" width="100%">
+  <img src="assets/symphony68k-cabinet.jpg" alt="Bubble Bobble II cabinet artwork used for the 16:9 bezel side panels (green dragon panel left, blue dragon panel right)" width="100%">
 </p>
 <p align="center"><sub>The supplied cabinet artwork, cut into the two bezel panels: <code>assets/bezel-left.bmp</code> and
 <code>assets/bezel-right.bmp</code> (232 × 720 each), fitted to the chassis panels at run time.</sub></p>
@@ -63,7 +62,7 @@ Taito F3, 1994), built on the C decompilation produced by
 You need your own legally dumped MAME `bublbob2.zip` (files are matched by CRC32, so renamed ROM files are fine).
 
 ```sh
-./bubblesymphony path/to/bublbob2.zip   # or put bublbob2.zip next to the binary / in roms/, or set rom= in settings.ini
+./symphony68k path/to/bublbob2.zip   # or put bublbob2.zip next to the binary / in roms/, or set rom= in settings.ini
 ```
 
 First boot with an empty `eeprom.nv` behaves like the board: the game initialises its EEPROM and the watchdog restarts
@@ -93,7 +92,7 @@ The build needs a Taitof3Decomp checkout plus Python 3 for the table generator. 
 a plain clone gets it:
 
 ```sh
-gh repo clone DanimanX/BubbleSymphonyRecomp -- --recursive   # or: git clone --recursive <url>
+gh repo clone DanimanX/Symphony68k -- --recursive   # or: git clone --recursive <url>
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build
@@ -158,12 +157,12 @@ To repeat them on your machine, with your own ROM:
 
 ```sh
 # interpreter reference
-./bubblesymphony bublbob2.zip --headless 1500 interp.ppm
+./symphony68k bublbob2.zip --headless 1500 interp.ppm
 # recompiled code, diffing every call against the interpreter
-./bubblesymphony bublbob2.zip --headless 1500 native.ppm --native-verify --native-report
+./symphony68k bublbob2.zip --headless 1500 native.ppm --native-verify --native-report
 # then record a profile of the routines that came out clean and use it for normal play
-./bubblesymphony bublbob2.zip --headless 4000 out.ppm --native-verify --native-profile-out build/native_profile.tsv
-./bubblesymphony bublbob2.zip --native-profile build/native_profile.tsv
+./symphony68k bublbob2.zip --headless 4000 out.ppm --native-verify --native-profile-out build/native_profile.tsv
+./symphony68k bublbob2.zip --native-profile build/native_profile.tsv
 # reference frame from MAME for the same scene
 BS_REF_DIR=/tmp/ref BS_FRAMES="600" mame bublbob2 -rompath . -video none -sound none \
     -autoboot_script tools/mame/dump_video.lua -snapshot_directory /tmp/ref

@@ -1,4 +1,7 @@
-## Unreleased — end-to-end verification fixes
+## Symphony68k 0.0.2 — first verified build
+
+Renamed from **BubbleSymphonyRecomp** to **Symphony68k**: the repository, the executable (`symphony68k`), the
+PortMaster package and the docs now use one name.
 
 The port was booted and played with a real `bublbob2.zip` (Ver 2.6O) and compared frame by frame against MAME.
 Three integration bugs in the native-code path showed up and are fixed:
@@ -23,7 +26,7 @@ Verified here: interpreter frame 600 is 97.9 % pixel-identical to MAME (the diff
 circles), and with the shipped profile the native run tracks the interpreter over 3000 frames (97.1 % of pixels; the rest
 is a one-frame animation phase). Not verified: sound by ear, handhelds, and routines the attract demo never reaches.
 
-## BubbleSymphonyRecomp 0.0.1 — first release
+## Symphony68k 0.0.1 — first release
 
 A native recompilation of **Bubble Bobble II / Bubble Symphony** (Taito F3, 1994) for PC and handhelds, built on the
 C decompilation in [Taitof3Decomp](https://github.com/DanimanX/Taitof3Decomp) and the porting layer of

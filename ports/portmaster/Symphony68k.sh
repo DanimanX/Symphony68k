@@ -1,5 +1,5 @@
 #!/bin/bash
-# PortMaster launcher for BubbleSymphonyRecomp (aarch64 handhelds: Mali/Panfrost/libmali, KMSDRM or Wayland/X11).
+# PortMaster launcher for Symphony68k (aarch64 handhelds: Mali/Panfrost/libmali, KMSDRM or Wayland/X11).
 # Needs the firmware's libSDL2 (the arm64 build is linked against SDL2 dynamically; SDL3 has no video driver on e.g. Knulli/H700).
 XDG_DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
 if [ -d "/opt/system/Tools/PortMaster/" ]; then controlfolder="/opt/system/Tools/PortMaster"
@@ -12,7 +12,7 @@ else controlfolder="/roms/ports/PortMaster"; fi
 get_controls 2>/dev/null
 
 # $0, not ${BASH_SOURCE[0]}: on some firmwares (spruce) /bin/bash is busybox ash, where BASH_SOURCE is a syntax error.
-GAMEDIR="$(cd "$(dirname "$0")" && pwd)/bubblesymphony"
+GAMEDIR="$(cd "$(dirname "$0")" && pwd)/symphony68k"
 cd "$GAMEDIR" || exit 1
 export XDG_DATA_HOME="$GAMEDIR/conf"
 # Controller mapping, same preset as ProjectDural: PortMaster's own mapping when it provides one, otherwise the built-in
@@ -28,7 +28,7 @@ fi
 # Prefer the GLES2 path (libmali / Panfrost); fall back to Vulkan, then software. Override: BS_RENDERER=vulkan
 export BS_RENDERER="${BS_RENDERER:-opengles2,vulkan,software}"
 # Let SDL choose kmsdrm/wayland/x11 itself; export SDL_VIDEO_DRIVER=kmsdrm here only if a firmware needs it.
-chmod +x ./bubblesymphony
+chmod +x ./symphony68k
 # Gamepads are read natively through SDL (no gptokeyb needed). Quit from the in-game menu (Select+Start -> Quit).
-./bubblesymphony --handheld "$GAMEDIR/bublbob2.zip" >> "$GAMEDIR/log.txt" 2>&1
+./symphony68k --handheld "$GAMEDIR/bublbob2.zip" >> "$GAMEDIR/log.txt" 2>&1
 pm_finish 2>/dev/null

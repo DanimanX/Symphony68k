@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Random but reproducible --press script for bubblesymphony --headless (coverage runs).
+"""Random but reproducible --press script for symphony68k --headless (coverage runs).
 usage: gen_inputs.py SEED FRAMES > args   (one line of --press options)"""
 import random, sys
 seed, frames = int(sys.argv[1]), int(sys.argv[2])

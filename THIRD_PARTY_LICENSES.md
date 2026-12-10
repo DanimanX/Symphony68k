@@ -1,6 +1,6 @@
 # Third-party licences
 
-BubbleSymphony's own code is MIT (see `LICENSE`). It includes or links the following components.
+Symphony68k's own code is MIT (see `LICENSE`). It includes or links the following components.
 No game ROMs or ROM-derived data are included in any release.
 
 | Component | Where | Licence |

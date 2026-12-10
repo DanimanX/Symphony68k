@@ -3,7 +3,7 @@
 # (ArkOS on Ubuntu 19.10 ships glibc 2.30 / GLIBCXX_3.4.28; Ubuntu 24.04 builds need glibc 2.38).
 # Runs inside an arm64 ubuntu:18.04 container (glibc 2.27):
 #   docker run --rm --platform linux/arm64 -v "$PWD":/src -w /src ubuntu:18.04 tools/build_handheld_legacy.sh
-# Output: build-legacy/bubblesymphony (needs glibc >= 2.27 and the firmware's libSDL2 >= 2.0.12; libstdc++ is static).
+# Output: build-legacy/symphony68k (needs glibc >= 2.27 and the firmware's libSDL2 >= 2.0.12; libstdc++ is static).
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
@@ -33,7 +33,7 @@ if [ ! -f /opt/sdl2/lib/cmake/SDL2/SDL2Config.cmake ]; then
 fi
 cmake -S . -B build-legacy -G Ninja -DCMAKE_BUILD_TYPE=Release -DBS_SDL2=ON -DBS_STATIC_CXX=ON -DCMAKE_PREFIX_PATH=/opt/sdl2 -DPython3_EXECUTABLE=$PY \
       -DCMAKE_C_FLAGS="-mtune=cortex-a53" -DCMAKE_CXX_FLAGS="-mtune=cortex-a53"
-cmake --build build-legacy --parallel --target bubblesymphony
-objdump -p build-legacy/bubblesymphony | grep NEEDED
-echo "highest glibc symbol: $(objdump -T build-legacy/bubblesymphony | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n 1)"
-if objdump -T build-legacy/bubblesymphony | grep -q GLIBCXX; then echo "libstdc++ is not static"; exit 1; fi
+cmake --build build-legacy --parallel --target symphony68k
+objdump -p build-legacy/symphony68k | grep NEEDED
+echo "highest glibc symbol: $(objdump -T build-legacy/symphony68k | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n 1)"
+if objdump -T build-legacy/symphony68k | grep -q GLIBCXX; then echo "libstdc++ is not static"; exit 1; fi

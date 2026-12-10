@@ -9,7 +9,7 @@
 #
 # Regenerate (and extend) it with your own ROM set by running
 #
-#     ./bubblesymphony bublbob2.zip --headless 4000 out.ppm --native-verify --native-profile-out p.tsv
+#     ./symphony68k bublbob2.zip --headless 4000 out.ppm --native-verify --native-profile-out p.tsv
 #
 # then commit the result (addresses and cycle counts only: no ROM data). This file was measured that way
 # over 3000 frames (power-on, Taito screen and the attract demo) with the Ver 2.6O set; routines the demo

@@ -1,4 +1,4 @@
-# BubbleSymphonyRecomp — plan and status
+# Symphony68k — plan and status
 
 Recompilation of **Bubble Bobble II / Bubble Symphony** (Taito F3, 1994) on top of the C decompilation in
 [Taitof3Decomp](https://github.com/DanimanX/Taitof3Decomp) and the host/menu/porting layer of

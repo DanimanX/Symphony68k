@@ -193,11 +193,11 @@ void MenuUI::render(SDL_Renderer* ren, int ow, int oh, const Settings& st, const
     } else {
         std::snprintf(lines[0], 72, "Save Settings & Resume");
         std::snprintf(lines[1], 72, "Reset Defaults");
-        std::snprintf(lines[2], 72, "Quit BubbleSymphonyRecomp");
+        std::snprintf(lines[2], 72, "Quit Symphony68k");
         static const char* const kHelp[3] = {
             "Save settings.ini and resume game",
             "Restore default Video/Audio/Bezel config",
-            "Save settings and exit BubbleSymphonyRecomp"
+            "Save settings and exit Symphony68k"
         };
         help = (sel >= 0 && sel < 3) ? kHelp[sel] : "Left/Right or Q/E (L1/R1) to switch tabs";
     }

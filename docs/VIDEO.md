@@ -42,8 +42,10 @@ palette, that a fifth (non-extend) map is unreachable, that column 63 of a 64-co
 wrap at screen x 16 with the most negative scroll, and that 2× is a four-pixel-per-pixel supersample.
 
 Pixel comparison against MAME uses `tools/mame/dump_video.lua` (dumps video RAM and a screenshot at chosen frames) and
-`tools/video_cmp.py`. This needs a `bublbob2.zip` and MAME, so it was not run for 0.0.1 — see the README's
-verification section.
+`tools/video_cmp.py`. Run with a `bublbob2.zip` and MAME for 0.0.2: the same frame came out **97.9 % pixel-identical**
+(71 680 pixels, 1 522 differ, every one of them a 1-pixel edge on the bubble circles, i.e. fixed-point playfield
+sampling). Rendering MAME's own video RAM through `f3v_render` reproduces MAME's screenshot exactly, so the renderer is
+the same and the residual comes from the scroll accumulator. See the README's verification section.
 
 ## Upstream licence
 

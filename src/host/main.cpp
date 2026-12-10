@@ -1,4 +1,4 @@
-// BubbleSymphonyRecomp host: window, input, pacing, settings, in-game menu.
+// Symphony68k host: window, input, pacing, settings, in-game menu.
 #define BS_SDL_MAIN 1
 #include "sdl_compat.h"
 #include <algorithm>
@@ -151,7 +151,7 @@ static std::string find_rom(const Settings& s, int argc, char** argv) {
 }
 
 static const char* const kNotice =
-    "BubbleSymphonyRecomp recompiles the game code of Bubble Bobble II. It does NOT include the game: you must own an original\n"
+    "Symphony68k recompiles the game code of Bubble Bobble II. It does NOT include the game: you must own an original\n"
     "copy (the bublbob2.zip ROM set from your own arcade board or a legally obtained dump) and supply it yourself.\n"
     "The recompiled routines are derived from that game's program; do not redistribute them or the ROM.\n";
 
@@ -192,14 +192,14 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "%s", kNotice);
     std::string rom = find_rom(st, argc, argv);
     if (rom.empty()) {
-        std::fprintf(stderr, "BubbleSymphonyRecomp: ROM not found. Put your bublbob2.zip next to the executable, "
+        std::fprintf(stderr, "Symphony68k: ROM not found. Put your bublbob2.zip next to the executable, "
                              "in roms/, or pass it as an argument (or rom= in settings.ini).\n"
                              "You need your own original copy of the game; it is not provided.\n");
         return 1;
     }
     char err[256];
     if (f3_init(&M, rom.c_str(), err, sizeof err)) {
-        std::fprintf(stderr, "BubbleSymphonyRecomp: %s\n", err);
+        std::fprintf(stderr, "Symphony68k: %s\n", err);
         return 1;
     }
     f3_eeprom_load(&M, "eeprom.nv");
@@ -348,7 +348,7 @@ int main(int argc, char** argv) {
     // swap pay for a scaled surface.
     const int init_h = 224 * st.window_scale;
     const int init_w = st.bezel ? (init_h * 16 / 9) : (320 * st.window_scale * 4 / 3);
-    SDL_Window* win = SDL_CreateWindow("BubbleSymphonyRecomp " BS_VERSION, init_w, init_h,
+    SDL_Window* win = SDL_CreateWindow("Symphony68k " BS_VERSION, init_w, init_h,
                                        SDL_WINDOW_RESIZABLE | (st.fullscreen ? BS_WINDOW_FULLSCREEN : 0));
     SDL_Renderer* ren = nullptr;
     if (win) {

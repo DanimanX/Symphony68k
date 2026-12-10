@@ -13,9 +13,9 @@ rasteriser is the cost centre, not the GPU: keep `render_scale=1` (and HD xBR of
 ## Choosing the backend
 
 ```sh
-bubblesymphony --list-renderers            # video driver + compiled-in render drivers
-bubblesymphony --renderer vulkan,software  # preference list, first that initialises wins
-BS_RENDERER=opengles2 bubblesymphony       # same via environment
+symphony68k --list-renderers            # video driver + compiled-in render drivers
+symphony68k --renderer vulkan,software  # preference list, first that initialises wins
+BS_RENDERER=opengles2 symphony68k       # same via environment
 renderer=opengles2,vulkan                  # same in settings.ini (default: auto)
 ```
 
@@ -36,7 +36,7 @@ rate-adjustable audio queue.
 ## Packaging
 
 ```sh
-tools/package_portmaster.sh build/bubblesymphony aarch64   # folder + zip, no ROM inside
+tools/package_portmaster.sh build/symphony68k aarch64   # folder + zip, no ROM inside
 ```
 
 The package ships the binary, `assets/bezel-*.bmp`, a launcher that `cd`s into the port folder (so the art and

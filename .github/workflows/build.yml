@@ -76,16 +76,16 @@ jobs:
           # Built in an ubuntu:18.04 container (glibc 2.27, static libstdc++) so it also runs on old firmwares such as
           # ArkOS (glibc 2.30); a build on this runner would need glibc 2.38.
           docker run --rm -v "$PWD":/src -w /src ubuntu:18.04 tools/build_handheld_legacy.sh
-          mkdir -p build-sdl2 && cp build-legacy/bubblesymphony build-sdl2/bubblesymphony
+          mkdir -p build-sdl2 && cp build-legacy/symphony68k build-sdl2/symphony68k
 
       - name: Package
         id: pkg
         run: |
           VER="${GITHUB_REF_NAME}"
           case "$GITHUB_REF" in refs/tags/*) ;; *) VER="dev-${GITHUB_SHA::7}" ;; esac
-          NAME="BubbleSymphonyRecomp-${VER#v}-${{ matrix.name }}"
+          NAME="Symphony68k-${VER#v}-${{ matrix.name }}"
           mkdir -p "dist/$NAME"
-          EXE=build/bubblesymphony; [ -f build/bubblesymphony.exe ] && EXE=build/bubblesymphony.exe
+          EXE=build/symphony68k; [ -f build/symphony68k.exe ] && EXE=build/symphony68k.exe
           cp "$EXE" "dist/$NAME/"
           if [ "${{ matrix.name }}" = "windows-x64" ]; then
             # The .exe must only import DLLs that ship with Windows (no MinGW runtime DLLs).
@@ -97,10 +97,10 @@ jobs:
           cp -r assets "dist/$NAME/assets"
           PM=""
           if [ "${{ matrix.name }}" = "linux-arm64" ]; then
-            cp build-sdl2/bubblesymphony "dist/$NAME/bubblesymphony-sdl2"
-            tools/package_portmaster.sh build-sdl2/bubblesymphony "$PWD/dist/pm"
-            mv dist/pm/BubbleSymphony-portmaster.zip "dist/BubbleSymphonyRecomp-${VER#v}-portmaster.zip"
-            PM="dist/BubbleSymphonyRecomp-${VER#v}-portmaster.zip"
+            cp build-sdl2/symphony68k "dist/$NAME/symphony68k-sdl2"
+            tools/package_portmaster.sh build-sdl2/symphony68k "$PWD/dist/pm"
+            mv dist/pm/Symphony68k-portmaster.zip "dist/Symphony68k-${VER#v}-portmaster.zip"
+            PM="dist/Symphony68k-${VER#v}-portmaster.zip"
           fi
           echo "pm=$PM" >> "$GITHUB_OUTPUT"
           cd dist
@@ -139,5 +139,5 @@ jobs:
         run: |
           ls -l artifacts
           gh release create "$GITHUB_REF_NAME" artifacts/* \
-            --title "BubbleSymphonyRecomp $GITHUB_REF_NAME" \
+            --title "Symphony68k $GITHUB_REF_NAME" \
             --notes-file RELEASE_NOTES.md

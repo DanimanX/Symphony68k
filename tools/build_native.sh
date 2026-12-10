@@ -23,7 +23,7 @@ command -v python3 >/dev/null || { echo "python3 is required (table generator)" 
 
 cmake -S "$here" -B "$build" -DCMAKE_BUILD_TYPE=Release -DBS_NATIVE=ON -DBS_DECOMP_DIR="$decomp"
 cmake --build "$build" -j"$(nproc 2>/dev/null || sysctl -n hw.ncpu)"
-exe="$build/bubblesymphony"; [ -x "$exe" ] || exe="$build/bubblesymphony.exe"
+exe="$build/symphony68k"; [ -x "$exe" ] || exe="$build/symphony68k.exe"
 
 work="$build/profile_work"; mkdir -p "$work"; cd "$work"
 rm -f p*.tsv

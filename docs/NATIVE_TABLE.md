@@ -57,11 +57,11 @@ The sound 68000 shares the Musashi hook; its PCs are filtered out before any loo
 
 ```sh
 # differential: run each native call on the side, then let the interpreter do it and diff registers, RAM, MMIO
-./bubblesymphony bublbob2.zip --headless 2000 out.ppm --native-verify --native-report
+./symphony68k bublbob2.zip --headless 2000 out.ppm --native-verify --native-report
 
 # record what came out clean (addresses + cycle costs; no ROM data), then use it for normal runs
-./bubblesymphony bublbob2.zip --headless 4000 out.ppm --native-profile-out build/native_profile.tsv
-./bubblesymphony bublbob2.zip --native-profile build/native_profile.tsv
+./symphony68k bublbob2.zip --headless 4000 out.ppm --native-profile-out build/native_profile.tsv
+./symphony68k bublbob2.zip --native-profile build/native_profile.tsv
 ```
 
 `src/native/native_profile.tsv` is embedded at build time by `tools/embed_profile.py`. The copy that ships was measured
