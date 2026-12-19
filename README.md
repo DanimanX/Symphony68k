@@ -13,7 +13,7 @@ Taito F3, 1994), built on the C decompilation produced by
 > `bublbob2.zip` (from your own board or a legally obtained dump). The recompiled routines are derived from that game's
 > program; do not redistribute them or the ROM. The program prints this notice at start-up.
 
-> **Status: 0.0.3 — verified build & redesigned arcade bezels.** The game's own code, decompiled to C, runs on the host with a 68020
+> **Status: 0.0.4 — Home Console Mode, verified build & redesigned arcade bezels.** The game's own code, decompiled to C, runs on the host with a 68020
 > interpreter (Musashi) underneath as a safety net for everything not recompiled or not verified. 0.0.1 shipped
 > without a ROM and could not be run end to end; this build has been booted, played and compared frame by frame
 > against MAME, which exposed and fixed three integration bugs (see [Verification status](#verification-status)).
@@ -56,6 +56,11 @@ Taito F3, 1994), built on the C decompilation produced by
   (read from work RAM, formatted like the arcade HUD) plus fps, render scale and native/interpreter. The art is looked
   up next to the executable as well as in the working directory, so a shortcut or a launcher still finds it; a
   procedural bubble panel stands in only when the artwork really is missing.
+- **Home Console Mode** (optional, toggle in **Menu → SYSTEM → Home Console Mode** or `home_console_mode=1` in `settings.ini`):
+  plays like a classic home console port instead of an arcade credit-feeder. Pressing **Start** on the title screen
+  automatically inserts a credit and starts the game (no coin key needed), coin insertion is disabled mid-game, and
+  losing all lives opens a **Game Over / Continue** screen where **Continue** cleanly restarts the current stage from
+  its beginning with fresh lives — or **Quit to Title** returns to the title screen.
 - **Host.** SDL3 window, keyboard and gamepad (2 players), tabbed in-game menu (Video / Audio / Bezel / System),
   `settings.ini`. An SDL2 build (`-DBS_SDL2=ON`, PortMaster zip) for handhelds whose firmware has no SDL3 video driver.
 - **Headless mode** for testing: `--headless FRAMES out.ppm [SCALE] [--wav out.wav] [--press KEY:FROM-TO ...]`.
@@ -92,7 +97,7 @@ the machine.
 
 `settings.ini` keys: `rom`, `window_scale`, `render_scale` (1–4), `aspect` (0 = 4:3, 1 = integer, 2 = stretch),
 `linear`, `show_fps`, `fullscreen`, `volume`, `boost_db`, `audio_remaster`, `hd_textures`, `bezel`, `bezel_controls`,
-`bezel_status`, `scanlines` (0–2), `renderer`.
+`bezel_status`, `scanlines` (0–2), `home_console_mode` (0/1), `renderer`.
 
 Command-line switches: `--interpreter`, `--native`, `--native-verify`, `--native-force`, `--native-only LIST`,
 `--native-skip LIST`, `--native-profile FILE`, `--native-profile-out FILE`, `--native-report`, `--headless`,

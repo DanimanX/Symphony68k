@@ -75,6 +75,34 @@ uint8_t *f3_ram_ptr(f3_machine_t *m, uint32_t a);
 int  f3_eeprom_load(f3_machine_t *m, const char *path);
 int  f3_eeprom_save(const f3_machine_t *m, const char *path);
 
+/* Full main-board state snapshot (RAM, VRAM, video control, 68EC020 CPU context)
+   used by Home Console Mode to restart the current stage cleanly on Continue. */
+typedef struct {
+    int valid;
+    uint8_t wram[0x20000];
+    uint8_t pal[0x8000];
+    uint8_t spr[0x10000];
+    uint8_t pf[0xC000];
+    uint8_t text[0x2000];
+    uint8_t chr[0x2000];
+    uint8_t line[0x10000];
+    uint8_t pivot[0x10000];
+    uint8_t dpram[0x800];
+    uint32_t vc[8];
+    uint16_t coin_word[2];
+    uint16_t timer_ctl;
+    int irq3_pending_cycles;
+    int sound_cycle_carry;
+    int frame_overshoot;
+    long long wd_left;
+    int wd_enabled;
+    uint8_t cpu_ctx[4096];
+    unsigned cpu_ctx_size;
+} f3_snapshot_t;
+
+void f3_snapshot_save(f3_machine_t *m, f3_snapshot_t *snap);
+int  f3_snapshot_restore(f3_machine_t *m, const f3_snapshot_t *snap);
+
 #ifdef __cplusplus
 }
 #endif

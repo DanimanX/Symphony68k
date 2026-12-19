@@ -286,3 +286,61 @@ int f3_eeprom_save(const f3_machine_t *m, const char *path) {
     fclose(f);
     return 0;
 }
+
+void f3_snapshot_save(f3_machine_t *m, f3_snapshot_t *snap) {
+    if (!m || !snap) return;
+    unsigned csz = m68k_context_size();
+    if (csz == 0 || csz > sizeof(snap->cpu_ctx)) {
+        snap->valid = 0;
+        return;
+    }
+    G = m;
+    memcpy(snap->wram, m->wram, sizeof(m->wram));
+    memcpy(snap->pal, m->pal, sizeof(m->pal));
+    memcpy(snap->spr, m->spr, sizeof(m->spr));
+    memcpy(snap->pf, m->pf, sizeof(m->pf));
+    memcpy(snap->text, m->text, sizeof(m->text));
+    memcpy(snap->chr, m->chr, sizeof(m->chr));
+    memcpy(snap->line, m->line, sizeof(m->line));
+    memcpy(snap->pivot, m->pivot, sizeof(m->pivot));
+    memcpy(snap->dpram, m->dpram, sizeof(m->dpram));
+    memcpy(snap->vc, m->vc, sizeof(m->vc));
+    snap->coin_word[0] = m->coin_word[0];
+    snap->coin_word[1] = m->coin_word[1];
+    snap->timer_ctl = m->timer_ctl;
+    snap->irq3_pending_cycles = m->irq3_pending_cycles;
+    snap->sound_cycle_carry = m->sound_cycle_carry;
+    snap->frame_overshoot = m->frame_overshoot;
+    snap->wd_left = m->wd_left;
+    snap->wd_enabled = m->wd_enabled;
+    m68k_get_context(snap->cpu_ctx);
+    snap->cpu_ctx_size = csz;
+    snap->valid = 1;
+}
+
+int f3_snapshot_restore(f3_machine_t *m, const f3_snapshot_t *snap) {
+    if (!m || !snap || !snap->valid) return -1;
+    if (snap->cpu_ctx_size != m68k_context_size()) return -1;
+    G = m;
+    memcpy(m->wram, snap->wram, sizeof(m->wram));
+    memcpy(m->pal, snap->pal, sizeof(m->pal));
+    memcpy(m->spr, snap->spr, sizeof(m->spr));
+    memcpy(m->pf, snap->pf, sizeof(m->pf));
+    memcpy(m->text, snap->text, sizeof(m->text));
+    memcpy(m->chr, snap->chr, sizeof(m->chr));
+    memcpy(m->line, snap->line, sizeof(m->line));
+    memcpy(m->pivot, snap->pivot, sizeof(m->pivot));
+    memcpy(m->dpram, snap->dpram, sizeof(m->dpram));
+    memcpy(m->vc, snap->vc, sizeof(m->vc));
+    m->coin_word[0] = snap->coin_word[0];
+    m->coin_word[1] = snap->coin_word[1];
+    m->timer_ctl = snap->timer_ctl;
+    m->irq3_pending_cycles = snap->irq3_pending_cycles;
+    m->sound_cycle_carry = snap->sound_cycle_carry;
+    m->frame_overshoot = snap->frame_overshoot;
+    m->wd_left = snap->wd_left;
+    m->wd_enabled = snap->wd_enabled;
+    m->native_charged = 0;
+    m68k_set_context((void *)snap->cpu_ctx);
+    return 0;
+}

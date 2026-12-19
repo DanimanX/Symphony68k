@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <condition_variable>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -154,6 +155,75 @@ static const char* const kNotice =
     "Symphony68k recompiles the game code of Bubble Bobble II. It does NOT include the game: you must own an original\n"
     "copy (the bublbob2.zip ROM set from your own arcade board or a legally obtained dump) and supply it yourself.\n"
     "The recompiled routines are derived from that game's program; do not redistribute them or the ROM.\n";
+
+static void render_home_console_gameover(SDL_Renderer* ren, int ow, int oh,
+                                         int world, int round_in_world,
+                                         unsigned long long score, unsigned long long hiscore,
+                                         int sel) {
+    const int k = SDL_max(1, SDL_min(ow / 420, oh / 240));
+    const float lw = (float)ow / (float)k;
+    const float lh = (float)oh / (float)k;
+
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(ren, 4, 6, 14, 215);
+    SDL_FRect full{ 0, 0, (float)ow, (float)oh };
+    SDL_RenderFillRect(ren, &full);
+
+    SDL_SetRenderScale(ren, (float)k, (float)k);
+    auto centered = [&](float y, const char* t) {
+        SDL_RenderDebugText(ren, (lw - 8.0f * (float)std::strlen(t)) * 0.5f, y, t);
+    };
+
+    const float pw = std::min(lw * 0.82f, 340.0f);
+    const float ph = 152.0f;
+    const float px = (lw - pw) * 0.5f;
+    const float py = (lh - ph) * 0.5f;
+
+    SDL_SetRenderDrawColor(ren, 10, 14, 28, 248);
+    SDL_FRect panel{ px, py, pw, ph };
+    SDL_RenderFillRect(ren, &panel);
+
+    // Top & bottom neon accent borders
+    SDL_SetRenderDrawColor(ren, 255, 48, 96, 255);
+    SDL_FRect top_l{ px, py, pw * 0.5f, 2.0f }; SDL_RenderFillRect(ren, &top_l);
+    SDL_SetRenderDrawColor(ren, 0, 225, 255, 255);
+    SDL_FRect top_r{ px + pw * 0.5f, py, pw * 0.5f, 2.0f }; SDL_RenderFillRect(ren, &top_r);
+    SDL_SetRenderDrawColor(ren, 40, 110, 145, 220);
+    SDL_FRect bot_b{ px, py + ph - 2.0f, pw, 2.0f }; SDL_RenderFillRect(ren, &bot_b);
+
+    SDL_SetRenderDrawColor(ren, 255, 72, 110, 255);
+    centered(py + 14.0f, "GAME OVER");
+    SDL_SetRenderDrawColor(ren, 0, 225, 255, 255);
+    centered(py + 28.0f, "HOME CONSOLE MODE");
+
+    const char wch = (world >= 0 && world < 26) ? (char)('A' + world) : 'A';
+    char stats[72];
+    std::snprintf(stats, sizeof stats, "STAGE %c-%d   SCORE %llu   HI %llu",
+                  wch, round_in_world > 0 ? round_in_world : 1, score, hiscore);
+    SDL_SetRenderDrawColor(ren, 200, 225, 240, 255);
+    centered(py + 48.0f, stats);
+
+    char opt0[64];
+    std::snprintf(opt0, sizeof opt0, "CONTINUE (RESTART STAGE %c-%d)", wch, round_in_world > 0 ? round_in_world : 1);
+    const char* opts[2] = { opt0, "QUIT TO TITLE" };
+    for (int i = 0; i < 2; ++i) {
+        const float y = py + 74.0f + (float)i * 22.0f;
+        if (i == sel) {
+            SDL_SetRenderDrawColor(ren, 18, 66, 92, 245);
+            SDL_FRect hl{ px + 18.0f, y - 4.0f, pw - 36.0f, 16.0f };
+            SDL_RenderFillRect(ren, &hl);
+            SDL_SetRenderDrawColor(ren, 0, 235, 255, 255);
+            SDL_FRect ind{ px + 18.0f, y - 4.0f, 3.0f, 16.0f };
+            SDL_RenderFillRect(ren, &ind);
+        }
+        SDL_SetRenderDrawColor(ren, i == sel ? 255 : 175, i == sel ? 235 : 190, i == sel ? 110 : 205, 255);
+        centered(y, opts[i]);
+    }
+
+    SDL_SetRenderDrawColor(ren, 120, 175, 200, 255);
+    centered(py + ph - 20.0f, "Up/Down: Select   Enter / A / Start: Confirm");
+    SDL_SetRenderScale(ren, 1.0f, 1.0f);
+}
 
 int main(int argc, char** argv) {
     for (int i = 1; i < argc; i++) if (!std::strcmp(argv[i], "--list-renderers")) {
@@ -476,6 +546,11 @@ int main(int argc, char** argv) {
     std::atomic<uint32_t> in_a{0xFFFFFFFFu};          // in0 | in1 << 16 (active low), already masked while the menu is open
     std::atomic<int> coin_a{0xFE}, vol_a{st.volume}, boost_a{st.boost_db}, scale_a{st.render_scale}, ring_a{0}, fps_frames_a{0};
     std::atomic<bool> emu_idle{false}, emu_quit{false}, resubmit_a{true}, remaster_a{st.audio_remaster}, hd_a{st.hd_textures};
+    // Home Console Mode: no coin-feeding, Start on title auto-credits, Game Over shows Continue (restart stage) screen
+    std::atomic<bool> hc_mode_a{st.home_console_mode}, hc_gameover_a{false};
+    std::atomic<int> hc_cmd_a{0}, hc_stage_world_a{0}, hc_stage_round_a{1};
+    std::atomic<unsigned long long> hc_score_a{0}, hc_hiscore_a{0};
+    int hc_sel = 0;
     std::mutex smu;                                  // guards `as` and ph_emu, which the main thread reads for the log line
     std::mutex tel_mu;
     GameTelemetry tel_shared, tel_emu;
@@ -496,6 +571,10 @@ int main(int argc, char** argv) {
     std::thread emu_th([&] {
         bs_thread_nice(-8);
         AudioRemaster remaster((int)EN_OUTPUT_HZ);
+        std::unique_ptr<f3_snapshot_t> hc_stage_snap(new f3_snapshot_t{});
+        bool hc_was_playing = false, hc_seen_lives = false, hc_prev_start_req = false;
+        int hc_last_round = 0, hc_capture_delay = -1, hc_gameover_delay = 0;
+        int hc_auto_coin_frames = 0, hc_auto_start_delay = 0, hc_auto_start_frames = 0, hc_auto_start_bit = 12;
         Uint64 last = SDL_GetTicksNS();
         double acc = 0;
         bool pending = true;                          // a video snapshot still has to be handed to the render thread
@@ -504,8 +583,38 @@ int main(int argc, char** argv) {
             const Uint64 now = SDL_GetTicksNS();
             acc += (double)(now - last); last = now;
             if (acc > frame_ns * 5) acc = frame_ns * 5;
+            const int hc_cmd = hc_cmd_a.exchange(0);
+            if (hc_cmd == 1) {                        // Home Console Mode: CONTINUE (restart current stage)
+                if (hc_stage_snap->valid && f3_snapshot_restore(&M, hc_stage_snap.get()) == 0) {
+                    if (M.wram[0x8272] < 3) M.wram[0x8272] = 3;
+                    SH.primed = false; SH.push(M.spr);
+                    tel_emu.update_game_state(M.wram);
+                    { std::lock_guard<std::mutex> tl(tel_mu); tel_shared = tel_emu; }
+                    hc_was_playing = true; hc_seen_lives = true;
+                    hc_last_round = tel_emu.round; hc_capture_delay = -1; hc_gameover_delay = 0;
+                } else {
+                    f3_soft_reset(&M);
+                    hc_stage_snap->valid = 0;
+                    hc_was_playing = false; hc_seen_lives = false; hc_last_round = 0; hc_capture_delay = -1; hc_gameover_delay = 0;
+                    SH.primed = false; SH.push(M.spr);
+                }
+                hc_gameover_a.store(false);
+                resubmit_a.store(true);
+                acc = 0;
+            } else if (hc_cmd == 2) {                 // Home Console Mode: QUIT TO TITLE
+                f3_soft_reset(&M);
+                hc_stage_snap->valid = 0;
+                hc_was_playing = false; hc_seen_lives = false; hc_last_round = 0; hc_capture_delay = -1; hc_gameover_delay = 0;
+                hc_auto_coin_frames = 0; hc_auto_start_delay = 0; hc_auto_start_frames = 0;
+                SH.primed = false; SH.push(M.spr);
+                tel_emu.update_game_state(M.wram);
+                { std::lock_guard<std::mutex> tl(tel_mu); tel_shared = tel_emu; }
+                hc_gameover_a.store(false);
+                resubmit_a.store(true);
+                acc = 0;
+            }
             const bool idle = emu_idle.load();
-            if (idle) acc = 0;                        // menu / pause: nothing runs, nothing to catch up on
+            if (idle) acc = 0;                        // menu / pause / game over overlay: nothing runs, nothing to catch up on
             if (astream && idle != audio_paused) {    // keep the queued audio while idle instead of letting it underrun
                 bs_audio_pause(astream, idle);
                 audio_paused = idle;
@@ -515,6 +624,36 @@ int main(int argc, char** argv) {
                 acc -= frame_ns;
                 const uint32_t iv = in_a.load();
                 M.in0 = (uint16_t)iv; M.in1 = (uint16_t)(iv >> 16); M.coin_pins = (uint8_t)coin_a.load();
+                const bool hc_on = hc_mode_a.load();
+                if (hc_on) {
+                    if (tel_emu.playing) {
+                        M.coin_pins |= 0xF0u;         // block coin-feeding mid-game in Home Console Mode
+                        hc_auto_coin_frames = 0; hc_auto_start_delay = 0; hc_auto_start_frames = 0;
+                        hc_prev_start_req = false;
+                    } else {
+                        const bool p1_start = (M.in0 & (1u << 12)) == 0;
+                        const bool p2_start = (M.in0 & (1u << 13)) == 0;
+                        const bool start_req = p1_start || p2_start;
+                        if (start_req && !hc_prev_start_req && hc_auto_coin_frames == 0 && hc_auto_start_delay == 0 && hc_auto_start_frames == 0) {
+                            hc_auto_coin_frames = 5;
+                            hc_auto_start_delay = 8;
+                            hc_auto_start_frames = 6;
+                            hc_auto_start_bit = p2_start ? 13 : 12;
+                        }
+                        hc_prev_start_req = start_req;
+                        if (hc_auto_coin_frames > 0) {
+                            M.coin_pins &= (uint8_t)~0x10;
+                            M.in0 |= (uint16_t)((1u << 12) | (1u << 13));
+                            hc_auto_coin_frames--;
+                        } else if (hc_auto_start_delay > 0) {
+                            M.in0 |= (uint16_t)((1u << 12) | (1u << 13));
+                            hc_auto_start_delay--;
+                        } else if (hc_auto_start_frames > 0) {
+                            M.in0 &= (uint16_t)~(1u << hc_auto_start_bit);
+                            hc_auto_start_frames--;
+                        }
+                    }
+                }
                 for (const AutoPress& pr : autopress) {
                     if ((int)M.frame < pr.a || (int)M.frame > pr.b) continue;
                     switch (pr.k) {
@@ -544,6 +683,51 @@ int main(int argc, char** argv) {
                   tel_emu.native_calls = ns.calls; tel_emu.native_bailouts = ns.bailouts; }
 #endif
                 { std::lock_guard<std::mutex> tl(tel_mu); tel_shared = tel_emu; }
+                bool hc_triggered = false;
+                if (hc_on) {
+                    const bool any_alive = (M.wram[0x8272] > 0 || M.wram[0x8273] > 0);
+                    if (tel_emu.playing) {
+                        if (any_alive) { hc_seen_lives = true; hc_gameover_delay = 0; }
+                        if (!hc_was_playing || tel_emu.round != hc_last_round) {
+                            hc_last_round = tel_emu.round;
+                            hc_capture_delay = 18;    // let stage init settle before capturing the stage checkpoint
+                            if (any_alive && !hc_stage_snap->valid) {
+                                f3_snapshot_save(&M, hc_stage_snap.get());
+                                hc_stage_world_a.store(tel_emu.world);
+                                hc_stage_round_a.store(tel_emu.round_in_world);
+                            }
+                        }
+                        if (hc_capture_delay > 0) hc_capture_delay--;
+                        if (hc_capture_delay == 0 && any_alive) {
+                            f3_snapshot_save(&M, hc_stage_snap.get());
+                            hc_stage_world_a.store(tel_emu.world);
+                            hc_stage_round_a.store(tel_emu.round_in_world);
+                            hc_capture_delay = -1;
+                        }
+                        if (hc_seen_lives && !any_alive) {
+                            if (++hc_gameover_delay >= 45 && hc_stage_snap->valid) {
+                                hc_score_a.store(tel_emu.score);
+                                hc_hiscore_a.store(tel_emu.hiscore);
+                                hc_gameover_a.store(true);
+                                hc_triggered = true;
+                            }
+                        }
+                    } else {
+                        if (hc_was_playing && hc_seen_lives && hc_stage_snap->valid) {
+                            hc_score_a.store(tel_emu.score);
+                            hc_hiscore_a.store(tel_emu.hiscore);
+                            hc_gameover_a.store(true);
+                            hc_triggered = true;
+                        } else {
+                            hc_seen_lives = false; hc_last_round = 0; hc_capture_delay = -1; hc_gameover_delay = 0;
+                        }
+                    }
+                    hc_was_playing = tel_emu.playing;
+                } else {
+                    hc_was_playing = tel_emu.playing;
+                    hc_seen_lives = false; hc_gameover_delay = 0; hc_capture_delay = -1;
+                    if (hc_gameover_a.load()) hc_gameover_a.store(false);
+                }
                 audio_acc += (double)(int)EN_OUTPUT_HZ / 58.94;
                 int want = (int)audio_acc; audio_acc -= want;
                 abuf.assign((size_t)want * 2, 0);
@@ -572,6 +756,7 @@ int main(int argc, char** argv) {
                 // Hand the picture over after every frame, not once per loop pass: when a frame costs more than its period the
                 // thread emulates 2-3 in a row, and showing only the last would cut the displayed rate to a third.
                 pending = !avideo->submit(SH.lagged(sprite_lag()), scale_a.load(), hd_a.load());
+                if (hc_triggered) break;
             }
             if (ran) {
                 { std::lock_guard<std::mutex> l(smu); ph_emu.add((double)(SDL_GetTicksNS() - now) / 1e6); }
@@ -622,6 +807,12 @@ int main(int argc, char** argv) {
                     else if (bi == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) menu_ui.next_tab();
                     else if (bi == SDL_GAMEPAD_BUTTON_SOUTH) menu_key(SDLK_RETURN);
                     else if (bi == SDL_GAMEPAD_BUTTON_EAST) menu = false;
+                } else if (down && !menu && hc_gameover_a.load()) {
+                    if (bi == SDL_GAMEPAD_BUTTON_DPAD_UP || bi == SDL_GAMEPAD_BUTTON_DPAD_DOWN) hc_sel = 1 - hc_sel;
+                    else if (bi == SDL_GAMEPAD_BUTTON_SOUTH || bi == SDL_GAMEPAD_BUTTON_START) {
+                        hc_cmd_a.store(hc_sel == 0 ? 1 : 2);
+                        hc_sel = 0;
+                    }
                 }
             }
             if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
@@ -630,6 +821,13 @@ int main(int argc, char** argv) {
                 else if (k == SDLK_F11) { st.fullscreen = !st.fullscreen; SDL_SetWindowFullscreen(win, st.fullscreen); }
                 else if (k == SDLK_P) paused = !paused;
                 else if (menu) menu_key(k);
+                else if (hc_gameover_a.load()) {
+                    if (k == SDLK_UP || k == SDLK_DOWN) hc_sel = 1 - hc_sel;
+                    else if (k == SDLK_RETURN || k == SDLK_SPACE || k == SDLK_Z || k == SDLK_1) {
+                        hc_cmd_a.store(hc_sel == 0 ? 1 : 2);
+                        hc_sel = 0;
+                    }
+                }
             }
         }
         // input (active low)
@@ -657,10 +855,12 @@ int main(int argc, char** argv) {
             hold(in0, 12 + (int)pi, b(SDL_GAMEPAD_BUTTON_START) && !b(SDL_GAMEPAD_BUTTON_BACK) && !back_used[pi]);
             if (!menu && SDL_GetTicksNS() < coin_until[pi]) coin &= (uint8_t)~(0x10 << pi);
         }
+        const bool hc_gameover = hc_gameover_a.load();
         const uint8_t coin_live = (uint8_t)(coin & ~((!menu && ks[SDL_SCANCODE_5]) ? 0x10 : 0));
         in_a.store((uint32_t)in0 | ((uint32_t)in1 << 16));
         coin_a.store(coin_live);
-        emu_idle.store(paused || menu);
+        emu_idle.store(paused || menu || hc_gameover);
+        hc_mode_a.store(st.home_console_mode);
         vol_a.store(st.volume); boost_a.store(st.boost_db);
         remaster_a.store(st.audio_remaster);
         hd_a.store(st.hd_textures);
@@ -713,7 +913,7 @@ int main(int argc, char** argv) {
         }
         // Present only when something changed (a new frame, the menu, a pause or a window event): with vsync on, present()
         // blocks until the next refresh, and with it off this keeps the main thread from spinning.
-        if (!(got_new || menu || paused || had_event || first_draw)) { SDL_Delay(1); continue; }
+        if (!(got_new || menu || paused || hc_gameover || had_event || first_draw)) { SDL_Delay(1); continue; }
         first_draw = false;
         SDL_SetTextureScaleMode(tex, st.linear ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
         SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
@@ -767,9 +967,14 @@ int main(int argc, char** argv) {
         if (st.show_fps) {
             SDL_SetRenderScale(ren, ts, ts);
             SDL_SetRenderDrawColor(ren, 255, 255, 0, 255);
-            SDL_RenderDebugTextFormat(ren, 4, 4, "%.1f fps %s%s%s", fps, renderer_name ? renderer_name : "",
-                                      st.hd_textures ? " HD" : "", st.audio_remaster ? " RMST" : "");
+            SDL_RenderDebugTextFormat(ren, 4, 4, "%.1f fps %s%s%s%s", fps, renderer_name ? renderer_name : "",
+                                      st.hd_textures ? " HD" : "", st.audio_remaster ? " RMST" : "",
+                                      st.home_console_mode ? " CONSOLE" : "");
             SDL_SetRenderScale(ren, 1, 1);
+        }
+        if (hc_gameover && !menu) {
+            render_home_console_gameover(ren, ow, oh, hc_stage_world_a.load(), hc_stage_round_a.load(),
+                                         hc_score_a.load(), hc_hiscore_a.load(), hc_sel);
         }
         if (menu) {
             menu_ui.render(ren, ow, oh, st, BS_VERSION);
@@ -797,7 +1002,7 @@ int main(int argc, char** argv) {
         Uint64 tq = SDL_GetTicksNS();
         SDL_RenderPresent(ren);
         ph_present.add(lap(tq)); presented++;
-        if ((menu || paused) && !handheld) SDL_Delay(8);   // static screen and no vsync to block on
+        if ((menu || paused || hc_gameover) && !handheld) SDL_Delay(8);   // static screen and no vsync to block on
     }
     emu_quit.store(true);
     emu_th.join();

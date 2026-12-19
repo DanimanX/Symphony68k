@@ -9,7 +9,7 @@ int MenuUI::item_count(int t) const {
     case 0: return 6; // VIDEO: HD Textures, Internal Res, Aspect, Filter, Fullscreen, FPS
     case 1: return 3; // AUDIO: Audio Mode (Original/Remaster), Volume, Boost
     case 2: return 4; // BEZEL: 16:9 bezel, live controls, status strip, scanlines
-    case 3: return 3; // SYSTEM: Save & Close, Reset Defaults, Quit
+    case 3: return 4; // SYSTEM: Home Console Mode, Save & Close, Reset Defaults, Quit
     default: return 1;
     }
 }
@@ -70,9 +70,10 @@ MenuAction MenuUI::handle_key(SDL_Keycode k, Settings& st) {
         else if (sel == 2) st.bezel_status = !st.bezel_status;
         else if (sel == 3) st.scanlines = (st.scanlines + step + 3) % 3;
     } else if (tab == 3) { // SYSTEM
-        if (sel == 0 && k == SDLK_RETURN) { st.save("settings.ini"); act.close_menu = true; }
-        else if (sel == 1 && k == SDLK_RETURN) { st.reset_defaults(); }
-        else if (sel == 2 && k == SDLK_RETURN) { st.save("settings.ini"); act.quit_app = true; }
+        if (sel == 0) st.home_console_mode = !st.home_console_mode;
+        else if (sel == 1 && k == SDLK_RETURN) { st.save("settings.ini"); act.close_menu = true; }
+        else if (sel == 2 && k == SDLK_RETURN) { st.reset_defaults(); }
+        else if (sel == 3 && k == SDLK_RETURN) { st.save("settings.ini"); act.quit_app = true; }
     }
     return act;
 }
@@ -191,15 +192,17 @@ void MenuUI::render(SDL_Renderer* ren, int ow, int oh, const Settings& st, const
         };
         help = (sel >= 0 && sel < 4) ? kHelp[sel] : "Left/Right or Q/E (L1/R1) to switch tabs";
     } else {
-        std::snprintf(lines[0], 72, "Save Settings & Resume");
-        std::snprintf(lines[1], 72, "Reset Defaults");
-        std::snprintf(lines[2], 72, "Quit Symphony68k");
-        static const char* const kHelp[3] = {
+        std::snprintf(lines[0], 72, "Home Console Mode < %s >", st.home_console_mode ? "ON (Console)" : "Off (Arcade)");
+        std::snprintf(lines[1], 72, "Save Settings & Resume");
+        std::snprintf(lines[2], 72, "Reset Defaults");
+        std::snprintf(lines[3], 72, "Quit Symphony68k");
+        static const char* const kHelp[4] = {
+            "No coins; Game Over offers Continue (restart stage)",
             "Save settings.ini and resume game",
             "Restore default Video/Audio/Bezel config",
             "Save settings and exit Symphony68k"
         };
-        help = (sel >= 0 && sel < 3) ? kHelp[sel] : "Left/Right or Q/E (L1/R1) to switch tabs";
+        help = (sel >= 0 && sel < 4) ? kHelp[sel] : "Left/Right or Q/E (L1/R1) to switch tabs";
     }
 
     const float row_h = 18.0f;

@@ -20,6 +20,7 @@ struct Settings {
     bool bezel_controls = true;  // live joystick & button overlay on the left panel (holds, START/COIN lamps)
     bool bezel_status = true;   // fps / scale / native-call status strip on the right panel
     int scanlines = 0;          // 0 = Off, 1 = Subtle, 2 = Strong
+    bool home_console_mode = false; // true = No coin-feeding; Game Over offers Continue (restart stage)
     std::string renderer = "auto";   // auto | vulkan | opengles2 | opengl | gpu | software (comma list = preference order)
 
     void reset_defaults() {
@@ -51,6 +52,7 @@ struct Settings {
             else if (k == "bezel_controls") bezel_controls = std::atoi(v) != 0;
             else if (k == "bezel_status") bezel_status = std::atoi(v) != 0;
             else if (k == "scanlines") scanlines = std::atoi(v);
+            else if (k == "home_console_mode") home_console_mode = std::atoi(v) != 0;
             else if (k == "renderer") renderer = v;
             else if (k == "fullscreen") fullscreen = std::atoi(v) != 0;
         }
@@ -71,11 +73,11 @@ struct Settings {
             "rom=%s\nwindow_scale=%d\nrender_scale=%d\naspect=%d\nlinear=%d\n"
             "show_fps=%d\nfullscreen=%d\nvolume=%d\nboost_db=%d\n"
             "audio_remaster=%d\nhd_textures=%d\nbezel=%d\nbezel_controls=%d\n"
-            "bezel_status=%d\nscanlines=%d\nrenderer=%s\n",
+            "bezel_status=%d\nscanlines=%d\nhome_console_mode=%d\nrenderer=%s\n",
             rom.c_str(), window_scale, render_scale, aspect, linear,
             show_fps, fullscreen, volume, boost_db,
             audio_remaster, hd_textures, bezel, bezel_controls,
-            bezel_status, scanlines, renderer.c_str());
+            bezel_status, scanlines, home_console_mode, renderer.c_str());
         std::fclose(f);
     }
 };

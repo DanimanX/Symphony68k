@@ -76,6 +76,7 @@ typedef SDL_GameControllerAxis SDL_GamepadAxis;
 #define SDLK_P SDLK_p
 #define SDLK_Q SDLK_q
 #define SDLK_E SDLK_e
+#define SDLK_Z SDLK_z
 #ifndef SDL_clamp
 #define SDL_clamp(x, a, b) (((x) < (a)) ? (a) : (((x) > (b)) ? (b) : (x)))
 #endif
