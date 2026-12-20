@@ -13,8 +13,8 @@
 //   A5+0x220         high score, same units (the ROM's defaults are 3000, 2500, ...,
 //                    shown as "30000", "25000", ...).
 //   A5+0x272/+0x273  player 1/2 lives (one small dragon per life on screen).
-//   A5+0x104         round number 1..N: (round-1)/6 is the world (A, B, ...) and
-//                    (round-1)%6+1 the round inside it, which is the "ROUND A-1" text.
+//   A5+0xF6          1-based world number (1 = A, 2 = B, ...).
+//   A5+0xF8          1-based round number inside the world (1 = A-1, 2 = A-2, 3 = A-3, ...).
 //   A5-0x326B        game mode: 2 while a game is being played.
 // A5 is 0x408000 in this game, so all of the above live at 0x408000-relative addresses.
 struct GameTelemetry {
@@ -53,14 +53,12 @@ struct GameTelemetry {
         score = (unsigned long long)be32(0x8230) * 10ull;   // A5+0x230
         hiscore = (unsigned long long)be32(0x8220) * 10ull; // A5+0x220
         lives = wram[0x8272];                                // A5+0x272
-        const unsigned raw = be16(0x8104);                   // A5+0x104
+        const unsigned raw_w = be16(0x80F6);                 // A5+0xF6: 1-based world (1 = A, 2 = B, ...)
+        const unsigned raw_r = be16(0x80F8);                 // A5+0xF8: 1-based round within world (1, 2, 3, ...)
         playing = wram[0x4D95] == 2;                         // A5-0x326B game mode
-        /* A5+0x104 is 1-based, but it sits at 0 while the entrance room is being shown (the stage script
-           has not chosen the round yet), and the game still displays "ROUND A-1" then. */
-        const unsigned r = raw ? raw : 1u;
-        round = (int)r;
-        world = (int)((r - 1u) / 6u);
-        round_in_world = (int)((r - 1u) % 6u) + 1;
+        world = raw_w > 0u ? (int)(raw_w - 1u) : 0;
+        round_in_world = raw_r > 0u ? (int)raw_r : 1;
+        round = world * 16 + round_in_world;                 // unique stage key for change detection
         if (score > hiscore) hiscore = score;                 // the ROM updates it a frame later
     }
 

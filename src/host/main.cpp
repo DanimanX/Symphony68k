@@ -691,7 +691,7 @@ int main(int argc, char** argv) {
                         if (!hc_was_playing || tel_emu.round != hc_last_round) {
                             hc_last_round = tel_emu.round;
                             hc_capture_delay = 18;    // let stage init settle before capturing the stage checkpoint
-                            if (any_alive && !hc_stage_snap->valid) {
+                            if (any_alive) {
                                 f3_snapshot_save(&M, hc_stage_snap.get());
                                 hc_stage_world_a.store(tel_emu.world);
                                 hc_stage_round_a.store(tel_emu.round_in_world);

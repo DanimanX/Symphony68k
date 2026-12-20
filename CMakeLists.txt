@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(Symphony68k VERSION 0.0.4 LANGUAGES C CXX)
+project(Symphony68k VERSION 0.0.5 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 20)

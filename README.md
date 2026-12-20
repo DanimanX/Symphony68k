@@ -13,7 +13,7 @@ Taito F3, 1994), built on the C decompilation produced by
 > `bublbob2.zip` (from your own board or a legally obtained dump). The recompiled routines are derived from that game's
 > program; do not redistribute them or the ROM. The program prints this notice at start-up.
 
-> **Status: 0.0.4 — Home Console Mode, verified build & redesigned arcade bezels.** The game's own code, decompiled to C, runs on the host with a 68020
+> **Status: 0.0.5 — Home Console Mode (fixed stage tracking), verified build & redesigned arcade bezels.** The game's own code, decompiled to C, runs on the host with a 68020
 > interpreter (Musashi) underneath as a safety net for everything not recompiled or not verified. 0.0.1 shipped
 > without a ROM and could not be run end to end; this build has been booted, played and compared frame by frame
 > against MAME, which exposed and fixed three integration bugs (see [Verification status](#verification-status)).
